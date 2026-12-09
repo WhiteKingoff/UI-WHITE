@@ -1,0 +1,51 @@
+import { create } from "zustand";
+import { persist } from "zustand/middleware";
+import type { ProjectInfo } from "@/lib/ipc";
+
+export type Theme = "dark" | "light" | "system";
+export type Locale = "ru" | "en";
+
+export const MODES = ["textures", "icons", "menus", "flows", "hud"] as const;
+export type Mode = (typeof MODES)[number];
+
+interface AppState {
+  // Persisted preferences
+  theme: Theme;
+  locale: Locale;
+  // Session
+  project: ProjectInfo | null;
+  mode: Mode;
+  paletteOpen: boolean;
+  newProjectOpen: boolean;
+
+  setTheme(theme: Theme): void;
+  setLocale(locale: Locale): void;
+  setProject(project: ProjectInfo | null): void;
+  setMode(mode: Mode): void;
+  setPaletteOpen(open: boolean): void;
+  setNewProjectOpen(open: boolean): void;
+}
+
+export const useApp = create<AppState>()(
+  persist(
+    (set) => ({
+      theme: "dark",
+      locale: navigator.language.toLowerCase().startsWith("ru") ? "ru" : "en",
+      project: null,
+      mode: "textures",
+      paletteOpen: false,
+      newProjectOpen: false,
+
+      setTheme: (theme) => set({ theme }),
+      setLocale: (locale) => set({ locale }),
+      setProject: (project) => set({ project, mode: "textures" }),
+      setMode: (mode) => set({ mode }),
+      setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
+      setNewProjectOpen: (newProjectOpen) => set({ newProjectOpen }),
+    }),
+    {
+      name: "ui-white.prefs",
+      partialize: ({ theme, locale }) => ({ theme, locale }),
+    },
+  ),
+);

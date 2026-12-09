@@ -1,0 +1,13 @@
+{
+  "name": "ui-white",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": ["apps/*"],
+  "scripts": {
+    "dev": "npm run tauri -w apps/desktop -- dev",
+    "build": "npm run tauri -w apps/desktop -- build",
+    "web": "npm run dev -w apps/desktop",
+    "typecheck": "npm run typecheck -w apps/desktop",
+    "test": "cargo test --workspace"
+  }
+}
