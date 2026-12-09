@@ -78,6 +78,7 @@ interface Wasm {
   nx_hud_export(target: number, ptr: number, len: number): number;
   nx_zip(ptr: number, len: number): number;
   nx_dialog_export(ptr: number, len: number): number;
+  nx_holo_export(ptr: number, len: number): number;
   nx_mc_atlas(ptr: number, len: number, icon: number): number;
   nx_font_load(ptr: number, len: number): number;
   nx_font_clear(): void;
@@ -630,6 +631,19 @@ export interface DialogExportResult {
 export function exportDialogs(namespace: string, mcVersion: string, dialogs: unknown[]): DialogExportResult {
   check(withBytes(encoder.encode(JSON.stringify({ namespace, mcVersion, dialogs })), (p, n) => w().nx_dialog_export(p, n)));
   return JSON.parse(decoder.decode(takeResult())) as DialogExportResult;
+}
+
+export interface HoloExportResult {
+  files: { path: string; content: string }[];
+  warnings: ExportWarning[];
+  /** Commands to run on the server after copying, in order. */
+  commands: string[];
+}
+
+/** Holograms (as stored in `holograms/<id>.json`) as DecentHolograms files. */
+export function exportHolograms(holograms: unknown[]): HoloExportResult {
+  check(withBytes(encoder.encode(JSON.stringify(holograms)), (p, n) => w().nx_holo_export(p, n)));
+  return JSON.parse(decoder.decode(takeResult())) as HoloExportResult;
 }
 
 /** A ZIP archive of the files. */

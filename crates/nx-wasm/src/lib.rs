@@ -554,6 +554,19 @@ pub unsafe extern "C" fn nx_dialog_export(ptr: *const u8, len: usize) -> i32 {
     0
 }
 
+/// Holograms for DecentHolograms. Input: `[hologram…]`.
+/// Result buffer: `{"files":[{path,content}],"warnings":[…],"commands":["/dh reload",…]}`.
+///
+/// # Safety
+/// See [`input`].
+#[no_mangle]
+pub unsafe extern "C" fn nx_holo_export(ptr: *const u8, len: usize) -> i32 {
+    let Ok(list) = serde_json::from_slice::<Vec<nx_ir::holo::Hologram>>(input(ptr, len)) else { return ERR_BAD_JSON };
+    let out = nx_export::holo::export(&list);
+    STATE.with(|st| st.borrow_mut().result = serde_json::to_vec(&out).unwrap_or_default());
+    0
+}
+
 /// A ZIP of the given files. Input: framed `[[path,len]]` + their bytes. Blob buffer: the archive.
 ///
 /// # Safety
