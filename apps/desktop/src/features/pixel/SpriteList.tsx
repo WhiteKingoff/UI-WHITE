@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { FileEntry } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
+import { PresetsIconButton } from "@/features/presets/PresetButtons";
 import { IconButton, PanelTitle } from "./controls";
 
 export type SpriteKind = "textures" | "icons";
@@ -79,6 +80,7 @@ export function SpriteList({
             <IconButton title={t("pixel.importPng")} onClick={onImport}>
               <ImageUp />
             </IconButton>
+            <PresetsIconButton category="art" />
           </>
         }
       >

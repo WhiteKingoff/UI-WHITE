@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { defaultPlayer } from "@/features/menu/simulate";
 import { drawWorld, type World, WORLDS } from "@/features/menu/world";
 import { IconButton, PanelTitle } from "@/features/pixel/controls";
+import { firstToOpen, PresetsButton, PresetsIconButton } from "@/features/presets/PresetButtons";
 import { EngineError, exportHuds, type HudExportResult, type HudPlugin, HUD_PLUGINS, loadEngine, spriteToPng } from "@/features/pixel/engine";
 import { api, errorText, type ProjectInfo } from "@/lib/ipc";
 import { slugify } from "@/lib/targets";
@@ -185,7 +186,8 @@ export function HudEditor({ project }: { project: ProjectInfo }) {
         if (cancelled) return;
         const names = (files: { name: string }[]) => files.filter((f) => f.name.toLowerCase().endsWith(".nxs")).map((f) => stem(f.name)).sort();
         setSpriteNames({ texture: names(textures), icon: names(icons) });
-        if (list.length > 0) await open(list[0]);
+        const first = firstToOpen("hud", list, (id) => id);
+        if (first) await open(first);
       } catch (e) {
         if (!cancelled) fail(e);
       } finally {
@@ -338,9 +340,12 @@ export function HudEditor({ project }: { project: ProjectInfo }) {
       <aside className="flex min-h-0 flex-col border-r">
         <PanelTitle
           actions={
-            <IconButton title={t("hud.new")} onClick={() => setNewOpen(true)}>
-              <Plus />
-            </IconButton>
+            <>
+              <PresetsIconButton category="huds" />
+              <IconButton title={t("hud.new")} onClick={() => setNewOpen(true)}>
+                <Plus />
+              </IconButton>
+            </>
           }
         >
           {t("modes.hud")}
@@ -504,10 +509,13 @@ export function HudEditor({ project }: { project: ProjectInfo }) {
               <div className="max-w-sm rounded-xl border bg-card/90 p-6 text-center shadow-sm backdrop-blur">
                 <p className="font-medium">{t("hud.emptyTitle")}</p>
                 <p className="mt-1 text-sm text-muted-foreground">{t("hud.emptyText")}</p>
-                <Button className="mt-4" onClick={() => setNewOpen(true)}>
-                  <Plus data-icon="inline-start" />
-                  {t("hud.new")}
-                </Button>
+                <div className="mt-4 flex justify-center gap-2">
+                  <Button onClick={() => setNewOpen(true)}>
+                    <Plus data-icon="inline-start" />
+                    {t("hud.new")}
+                  </Button>
+                  <PresetsButton category="huds" />
+                </div>
               </div>
             )}
           </div>

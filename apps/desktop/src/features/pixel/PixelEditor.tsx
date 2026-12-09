@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { formatHotkey } from "@/app/commands";
 import { symbolCodes } from "@/features/menu/symbols";
 import { titleForTexture } from "@/features/menu/title";
+import { firstToOpen, PresetsButton } from "@/features/presets/PresetButtons";
 import { draggedKind, droppedAsset } from "@/features/library/store";
 import { api, errorText, type FileEntry, type ProjectInfo } from "@/lib/ipc";
 import { CanvasView } from "./CanvasView";
@@ -198,7 +199,8 @@ export function PixelEditor({ project, kind }: { project: ProjectInfo; kind: Spr
         const list = await refresh();
         if (cancelled) return;
         usePixel.getState().set({ projectPalettes: palettes });
-        if (list.length > 0) await open(spriteName(list[0].name));
+        const first = firstToOpen(kind === "icons" ? "icon" : "texture", list, (f) => spriteName(f.name));
+        if (first) await open(spriteName(first.name));
       } catch (e) {
         if (!cancelled) fail(e);
       } finally {
@@ -522,6 +524,7 @@ export function PixelEditor({ project, kind }: { project: ProjectInfo; kind: Spr
                       <ImageUp data-icon="inline-start" />
                       {t("pixel.importPng")}
                     </Button>
+                    <PresetsButton category="art" />
                   </div>
                 </div>
               )}

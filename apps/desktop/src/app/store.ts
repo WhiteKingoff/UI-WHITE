@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import type { Category } from "@/features/presets/presets";
 import type { ProjectInfo } from "@/lib/ipc";
 
 export type Theme = "dark" | "light" | "system";
@@ -7,6 +8,12 @@ export type Locale = "ru" | "en";
 
 export const MODES = ["textures", "icons", "menus", "flows", "hud", "dialogs", "holograms", "plugins"] as const;
 export type Mode = (typeof MODES)[number];
+
+/** Something a preset just added, for its editor to open first. */
+export interface PresetFocus {
+  kind: "texture" | "icon" | "menu" | "hud" | "hologram" | "dialog";
+  name: string;
+}
 
 interface AppState {
   // Persisted preferences
@@ -22,6 +29,9 @@ interface AppState {
   deployOpen: boolean;
   /** The gallery of ready-made menus, HUDs, holograms, dialogs and pictures. */
   presetsOpen: boolean;
+  /** The gallery's category when it opens. */
+  presetsCategory: Category;
+  presetFocus: PresetFocus | null;
   /** The library's assets beside the editors, to drag from. */
   shelfOpen: boolean;
   /** Goes up when something outside the editors (the library) changed project files: editors reload. */
@@ -36,6 +46,8 @@ interface AppState {
   setLibraryOpen(open: boolean): void;
   setDeployOpen(open: boolean): void;
   setPresetsOpen(open: boolean): void;
+  openPresets(category?: Category): void;
+  setPresetFocus(focus: PresetFocus | null): void;
   setShelfOpen(open: boolean): void;
   assetsChanged(): void;
 }
@@ -52,6 +64,8 @@ export const useApp = create<AppState>()(
       libraryOpen: false,
       deployOpen: false,
       presetsOpen: false,
+      presetsCategory: "kits",
+      presetFocus: null,
       shelfOpen: false,
       assetsRevision: 0,
 
@@ -64,6 +78,8 @@ export const useApp = create<AppState>()(
       setLibraryOpen: (libraryOpen) => set({ libraryOpen }),
       setDeployOpen: (deployOpen) => set({ deployOpen }),
       setPresetsOpen: (presetsOpen) => set({ presetsOpen }),
+      openPresets: (category) => set((s) => ({ presetsOpen: true, presetsCategory: category ?? s.presetsCategory })),
+      setPresetFocus: (presetFocus) => set({ presetFocus }),
       setShelfOpen: (shelfOpen) => set({ shelfOpen }),
       assetsChanged: () => set((s) => ({ assetsRevision: s.assetsRevision + 1 })),
     }),

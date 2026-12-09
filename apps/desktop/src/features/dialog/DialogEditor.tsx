@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { drawWorld, type World, WORLDS } from "@/features/menu/world";
 import { IconButton, PanelTitle } from "@/features/pixel/controls";
+import { firstToOpen, PresetsButton, PresetsIconButton } from "@/features/presets/PresetButtons";
 import { type DialogExportResult, EngineError, exportDialogs, loadEngine } from "@/features/pixel/engine";
 import { api, errorText, type ProjectInfo } from "@/lib/ipc";
 import { slugify } from "@/lib/targets";
@@ -192,7 +193,8 @@ export function DialogEditor({ project }: { project: ProjectInfo }) {
         const loaded = await Promise.all(list.map(async (id) => [id, parseDialog(await api.readFile(project.path, dialogPath(id)), id)] as const));
         if (cancelled) return;
         setOthers(new Map(loaded));
-        if (list.length > 0) await open(list[0]);
+        const first = firstToOpen("dialog", list, (id) => id);
+        if (first) await open(first);
       } catch (e) {
         if (!cancelled) fail(e);
       } finally {
@@ -306,9 +308,12 @@ export function DialogEditor({ project }: { project: ProjectInfo }) {
       <aside className="flex min-h-0 flex-col border-r">
         <PanelTitle
           actions={
-            <IconButton title={t("dialog.new")} onClick={() => setNewOpen(true)}>
-              <Plus />
-            </IconButton>
+            <>
+              <PresetsIconButton category="dialogs" />
+              <IconButton title={t("dialog.new")} onClick={() => setNewOpen(true)}>
+                <Plus />
+              </IconButton>
+            </>
           }
         >
           {t("modes.dialogs")}
@@ -461,10 +466,13 @@ export function DialogEditor({ project }: { project: ProjectInfo }) {
               <div className="max-w-sm rounded-xl border bg-card/90 p-6 text-center shadow-sm backdrop-blur">
                 <p className="font-medium">{t("dialog.emptyTitle")}</p>
                 <p className="mt-1 text-sm text-muted-foreground">{t("dialog.emptyText")}</p>
-                <Button className="mt-4" onClick={() => setNewOpen(true)}>
-                  <Plus data-icon="inline-start" />
-                  {t("dialog.new")}
-                </Button>
+                <div className="mt-4 flex justify-center gap-2">
+                  <Button onClick={() => setNewOpen(true)}>
+                    <Plus data-icon="inline-start" />
+                    {t("dialog.new")}
+                  </Button>
+                  <PresetsButton category="dialogs" />
+                </div>
               </div>
             )}
           </div>

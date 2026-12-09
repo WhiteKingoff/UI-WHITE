@@ -7,7 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useApp } from "@/app/store";
 import { IconButton, PanelTitle } from "@/features/pixel/controls";
+import { firstToOpen, PresetsButton, PresetsIconButton } from "@/features/presets/PresetButtons";
 import { DELIVERIES, type Delivery, EngineError, EXPORT_TARGET, type ExportResult, exportMenus, type ImportResult, importDeluxeMenus, loadEngine, MENU_PLUGINS, type MenuPlugin, spriteToPng } from "@/features/pixel/engine";
 import { draggedKind, droppedAsset, installAsset } from "@/features/library/store";
 import { api, errorText, type ProjectInfo } from "@/lib/ipc";
@@ -110,6 +112,16 @@ function NewMenuDialog({
               ))}
             </div>
             {template && <p className="text-[11px] leading-snug text-muted-foreground">{t("menu.templateHint")}</p>}
+            <button
+              type="button"
+              className="justify-self-start text-xs text-primary underline-offset-2 outline-none hover:underline focus-visible:underline"
+              onClick={() => {
+                onOpenChange(false);
+                useApp.getState().openPresets("menus");
+              }}
+            >
+              {t("presets.moreMenus")}
+            </button>
           </div>
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
@@ -251,7 +263,8 @@ export function MenuEditor({ project, view = "design" }: { project: ProjectInfo;
             .map((f) => stem(f.name))
             .sort(),
         );
-        if (list.length > 0) await open(list[0]);
+        const first = firstToOpen("menu", list, (id) => id);
+        if (first) await open(first);
       } catch (e) {
         if (!cancelled) fail(e);
       } finally {
@@ -440,6 +453,7 @@ export function MenuEditor({ project, view = "design" }: { project: ProjectInfo;
               <IconButton title={t("menu.import.button")} onClick={() => importInput.current?.click()}>
                 <FileInput />
               </IconButton>
+              <PresetsIconButton category="menus" />
               <IconButton title={t("menu.new")} onClick={() => setNewOpen(true)}>
                 <Plus />
               </IconButton>
@@ -581,6 +595,7 @@ export function MenuEditor({ project, view = "design" }: { project: ProjectInfo;
                     <Plus data-icon="inline-start" />
                     {t("menu.new")}
                   </Button>
+                  <PresetsButton category="menus" />
                   <Button variant="outline" onClick={() => importInput.current?.click()}>
                     <FileInput data-icon="inline-start" />
                     {t("menu.import.short")}

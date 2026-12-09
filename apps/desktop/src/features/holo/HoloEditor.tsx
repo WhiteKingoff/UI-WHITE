@@ -13,6 +13,7 @@ import { stripLegacy } from "@/features/menu/mctext";
 import { drawWorld, type World, WORLDS } from "@/features/menu/world";
 import { EngineError, exportHolograms, type HoloExportResult, loadEngine } from "@/features/pixel/engine";
 import { IconButton, PanelTitle } from "@/features/pixel/controls";
+import { firstToOpen, PresetsButton, PresetsIconButton } from "@/features/presets/PresetButtons";
 import { api, errorText, type ProjectInfo } from "@/lib/ipc";
 import { slugify } from "@/lib/targets";
 import { cn } from "@/lib/utils";
@@ -260,7 +261,8 @@ export function HoloEditor({ project }: { project: ProjectInfo }) {
     (async () => {
       try {
         const list = await refresh();
-        if (!cancelled && list.length > 0) await open(list[0]);
+        const first = firstToOpen("hologram", list, (id) => id);
+        if (!cancelled && first) await open(first);
       } catch (e) {
         if (!cancelled) fail(e);
       } finally {
@@ -363,9 +365,12 @@ export function HoloEditor({ project }: { project: ProjectInfo }) {
       <aside className="flex min-h-0 flex-col border-r">
         <PanelTitle
           actions={
-            <IconButton title={t("holo.new")} onClick={() => setNewOpen(true)}>
-              <Plus />
-            </IconButton>
+            <>
+              <PresetsIconButton category="holograms" />
+              <IconButton title={t("holo.new")} onClick={() => setNewOpen(true)}>
+                <Plus />
+              </IconButton>
+            </>
           }
         >
           {t("modes.holograms")}
@@ -526,10 +531,13 @@ export function HoloEditor({ project }: { project: ProjectInfo }) {
               <div className="max-w-sm rounded-xl border bg-card/90 p-6 text-center shadow-sm backdrop-blur">
                 <p className="font-medium">{t("holo.emptyTitle")}</p>
                 <p className="mt-1 text-sm text-muted-foreground">{t("holo.emptyText")}</p>
-                <Button className="mt-4" onClick={() => setNewOpen(true)}>
-                  <Plus data-icon="inline-start" />
-                  {t("holo.new")}
-                </Button>
+                <div className="mt-4 flex justify-center gap-2">
+                  <Button onClick={() => setNewOpen(true)}>
+                    <Plus data-icon="inline-start" />
+                    {t("holo.new")}
+                  </Button>
+                  <PresetsButton category="holograms" />
+                </div>
               </div>
             )}
           </div>

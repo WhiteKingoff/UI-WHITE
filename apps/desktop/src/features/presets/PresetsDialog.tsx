@@ -45,6 +45,8 @@ export function PresetsDialog({ project }: { project: ProjectInfo }) {
   const open = useApp((s) => s.presetsOpen);
   const setOpen = useApp((s) => s.setPresetsOpen);
   const setMode = useApp((s) => s.setMode);
+  const setPresetFocus = useApp((s) => s.setPresetFocus);
+  const asked = useApp((s) => s.presetsCategory);
   const assetsChanged = useApp((s) => s.assetsChanged);
   const [category, setCategory] = useState<Category>("kits");
   const [busy, setBusy] = useState<string | null>(null);
@@ -54,8 +56,10 @@ export function PresetsDialog({ project }: { project: ProjectInfo }) {
   // so the cards stay while the dialog fades out.
   const [opened, setOpened] = useState(false);
   useEffect(() => {
-    if (open) setOpened(true);
-  }, [open]);
+    if (!open) return;
+    setOpened(true);
+    setCategory(asked);
+  }, [open, asked]);
   const built = useMemo(() => (opened ? PRESETS.map((p) => ({ preset: p, draft: p.build() })) : []), [opened]);
   const shown = built.filter((b) => b.preset.category === category);
 
@@ -63,6 +67,7 @@ export function PresetsDialog({ project }: { project: ProjectInfo }) {
     setBusy(preset.id);
     try {
       const done = await installDraft(project.path, draft);
+      setPresetFocus(done.focus);
       assetsChanged();
       setMode(done.mode);
       setOpen(false);

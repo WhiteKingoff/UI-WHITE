@@ -1,5 +1,5 @@
 /** Writing a preset's draft into a project without overwriting anything already there. */
-import type { Mode } from "@/app/store";
+import type { Mode, PresetFocus } from "@/app/store";
 import { DIALOGS_DIR, serializeDialog } from "@/features/dialog/model";
 import { HOLOGRAMS_DIR, serializeHologram } from "@/features/holo/model";
 import { HUDS_DIR, serializeHud } from "@/features/hud/model";
@@ -25,6 +25,8 @@ export interface Installed {
   renamed: { kind: DraftKind; from: string; to: string }[];
   /** The editor to show afterwards: where the main thing of the preset lives. */
   mode: Mode;
+  /** The first thing of that editor's kind, for it to open. */
+  focus: PresetFocus | null;
 }
 
 /** Counts of what a draft holds, by kind. */
@@ -131,5 +133,8 @@ export async function installDraft(project: string, draft: Draft): Promise<Insta
   for (const [kind, name, bytes] of writes) await api.writeFile(project, `${DIRS[kind].dir}/${name}${DIRS[kind].ext}`, bytes);
 
   const renamed = (Object.keys(maps) as DraftKind[]).flatMap((kind) => [...maps[kind]].filter(([from, to]) => from !== to).map(([from, to]) => ({ kind, from, to })));
-  return { added: writes.map(([kind, name]) => ({ kind, name })), renamed, mode: mainMode(d) };
+  const mode = mainMode(d);
+  const kind = ({ menus: "menu", hud: "hud", holograms: "hologram", dialogs: "dialog", textures: "texture", icons: "icon" } as const)[mode as "menus"];
+  const first = writes.find(([k]) => k === kind);
+  return { added: writes.map(([kind, name]) => ({ kind, name })), renamed, mode, focus: first ? { kind, name: first[1] } : null };
 }
