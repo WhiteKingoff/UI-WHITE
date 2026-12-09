@@ -9,6 +9,7 @@ import { api, errorText, type FileEntry, type ProjectInfo } from "@/lib/ipc";
 import { CanvasView } from "./CanvasView";
 import { IconButton } from "./controls";
 import { SelectionOverlay } from "./SelectionOverlay";
+import { SymbolDialog } from "./SymbolDialog";
 import { TagDialog } from "./TagDialog";
 import type { TagArt } from "./tag";
 import { TextOverlay } from "./TextOverlay";
@@ -72,6 +73,7 @@ export function PixelEditor({ project, kind }: { project: ProjectInfo; kind: Spr
   const [loading, setLoading] = useState(true);
   const [newOpen, setNewOpen] = useState(false);
   const [tagOpen, setTagOpen] = useState(false);
+  const [symbolOf, setSymbolOf] = useState<string | null>(null);
   const editorRef = useRef<Editor | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const importAs = useRef<"sprite" | "layer">("sprite");
@@ -279,7 +281,12 @@ export function PixelEditor({ project, kind }: { project: ProjectInfo; kind: Spr
       <div className="grid h-full min-h-0 grid-cols-[minmax(0,1fr)_17rem]">
         <div className="flex min-h-0 min-w-0 flex-col">
         {/* Across the full width, so every option fits without scrolling. */}
-        {editor && <OptionsBar onExport={(scale) => void exportPng(scale)} onCopyTitle={kind === "textures" ? () => void copyTitle() : undefined} />}
+        {editor && (
+          <OptionsBar
+            onExport={(scale) => void exportPng(scale)} onCopyTitle={kind === "textures" ? () => void copyTitle() : undefined}
+            onSymbol={kind === "icons" ? () => void editor.save().then(() => setSymbolOf(editor.name)) : undefined}
+          />
+        )}
         <div className="grid min-h-0 flex-1 grid-cols-[2.75rem_11rem_minmax(0,1fr)]">
         <ToolRail />
         <SpriteList
@@ -346,6 +353,7 @@ export function PixelEditor({ project, kind }: { project: ProjectInfo; kind: Spr
         </aside>
       </div>
 
+      <SymbolDialog project={project} sprite={symbolOf} onClose={() => setSymbolOf(null)} />
       <TagDialog open={tagOpen} taken={taken} onOpenChange={setTagOpen} onCreate={(name, art) => void createTag(name, art)} />
       <NewSpriteDialog kind={kind} open={newOpen} taken={taken} onOpenChange={setNewOpen} onCreate={(n, w, h) => void create(n, w, h)} />
       <input

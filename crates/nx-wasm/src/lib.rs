@@ -370,6 +370,16 @@ struct ExportInput {
     /// Background textures as handles of open documents.
     #[serde(default)]
     textures: Vec<TextureRef>,
+    /// Chat symbols as handles of open documents, each with its character.
+    #[serde(default)]
+    symbols: Vec<SymbolRef>,
+}
+
+#[derive(serde::Deserialize)]
+struct SymbolRef {
+    name: String,
+    doc: i32,
+    codepoint: u32,
 }
 
 #[derive(serde::Deserialize)]
@@ -417,7 +427,19 @@ pub unsafe extern "C" fn nx_export(target: i32, ptr: *const u8, len: usize) -> i
             .collect();
         let textures: Vec<nx_pack::Texture> =
             images.iter().map(|(name, width, height, rgba)| nx_pack::Texture { name, width: *width, height: *height, rgba }).collect();
-        let mut export = nx_export::export(target, input.delivery, &input.project, &input.menus, &textures);
+        let drawn: Vec<(&SymbolRef, u32, u32, Vec<u8>)> = input
+            .symbols
+            .iter()
+            .filter_map(|r| {
+                let doc = s.docs.get(usize::try_from(r.doc).ok()?)?.as_ref()?;
+                Some((r, doc.width(), doc.height(), doc.render()))
+            })
+            .collect();
+        let symbols: Vec<nx_pack::Symbol> = drawn
+            .iter()
+            .map(|(r, width, height, rgba)| nx_pack::Symbol { texture: nx_pack::Texture { name: &r.name, width: *width, height: *height, rgba }, codepoint: r.codepoint })
+            .collect();
+        let mut export = nx_export::export(target, input.delivery, &input.project, &input.menus, &textures, &symbols);
         s.blob = export.pack.take().unwrap_or_default();
         s.result = serde_json::to_vec(&ExportOutput { export: &export, pack: !s.blob.is_empty() }).unwrap_or_default();
     });

@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DELIVERIES, type Delivery, type ExportResult } from "@/features/pixel/engine";
+import { showCodes } from "@/features/pixel/SymbolDialog";
 import { api, errorText, isDesktop } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
 
@@ -150,12 +151,21 @@ export function ExportDialog({
                 <li key={id} className="flex items-center gap-2">
                   <span className="w-32 shrink-0 truncate font-mono text-xs text-muted-foreground">{id}</span>
                   <code className="min-w-0 flex-1 truncate rounded bg-muted/60 px-1.5 py-0.5 text-xs">
-                    {/* Private-use characters have no visible shape, so show their codes. */}
-                    {[...title].map((ch) => (ch >= "\uE000" && ch <= "\uF8FF" ? `\\u${ch.charCodeAt(0).toString(16).toUpperCase()}` : ch)).join("")}
+                    {showCodes(title)}
                   </code>
                   <Button variant="ghost" size="sm" onClick={() => void copy(title)}>
                     <Copy data-icon="inline-start" />
                     {t("menu.copyTitle")}
+                  </Button>
+                </li>
+              ))}
+              {Object.entries(result.symbols).map(([name, symbol]) => (
+                <li key={`symbol ${name}`} className="flex items-center gap-2">
+                  <span className="w-32 shrink-0 truncate font-mono text-xs text-muted-foreground">{name}</span>
+                  <code className="min-w-0 flex-1 truncate rounded bg-muted/60 px-1.5 py-0.5 text-xs">{showCodes(symbol)}</code>
+                  <Button variant="ghost" size="sm" onClick={() => void copy(symbol)}>
+                    <Copy data-icon="inline-start" />
+                    {t("menu.copySymbol")}
                   </Button>
                 </li>
               ))}

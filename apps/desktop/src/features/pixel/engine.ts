@@ -351,6 +351,8 @@ export interface ExportResult {
   warnings: ExportWarning[];
   /** Ready-to-paste title per menu id, for menus with a background texture. */
   titles: Record<string, string>;
+  /** What to type for each chat symbol, by icon name: the character or a placeholder. */
+  symbols: Record<string, string>;
   /** Zip with everything the backgrounds need, when any menu has one. */
   pack: Uint8Array | null;
   /** Suggested file name for `pack`. */
@@ -382,17 +384,27 @@ export function exportMenus(
   project: ExportProject,
   menus: unknown[],
   textures: { name: string; nxs: Uint8Array }[],
+  /** Icons that become characters of the pack's font. */
+  symbols: { name: string; nxs: Uint8Array; codepoint: number }[] = [],
 ): ExportResult {
   const docs: { name: string; doc: PixelDoc }[] = [];
+  const signs: { name: string; doc: PixelDoc; codepoint: number }[] = [];
   try {
     for (const t of textures) docs.push({ name: t.name, doc: PixelDoc.load(t.nxs) });
-    const input = { project, delivery, menus, textures: docs.map((d) => ({ name: d.name, doc: d.doc.id })) };
+    for (const s of symbols) signs.push({ name: s.name, doc: PixelDoc.load(s.nxs), codepoint: s.codepoint });
+    const input = {
+      project,
+      delivery,
+      menus,
+      textures: docs.map((d) => ({ name: d.name, doc: d.doc.id })),
+      symbols: signs.map((s) => ({ name: s.name, doc: s.doc.id, codepoint: s.codepoint })),
+    };
     check(withBytes(encoder.encode(JSON.stringify(input)), (p, n) => w().nx_export(target, p, n)));
     const result = JSON.parse(decoder.decode(takeResult())) as Omit<ExportResult, "pack"> & { pack: boolean };
     const pack = result.pack ? new Uint8Array(w().memory.buffer, w().nx_blob_ptr(), w().nx_blob_len()).slice() : null;
     return { ...result, pack };
   } finally {
-    for (const d of docs) d.doc.free();
+    for (const d of [...docs, ...signs]) d.doc.free();
   }
 }
 

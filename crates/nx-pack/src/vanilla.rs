@@ -1,7 +1,7 @@
 //! A standalone resource pack: the glyphs live in the default font, so the
 //! characters work in any plugin's plain-text title.
 
-use crate::{Glyph, Pack, PackSettings, GLYPH_ASCENT, TITLE_X};
+use crate::{Glyph, Pack, PackSettings, Sign, GLYPH_ASCENT, TITLE_X};
 use nx_ir::Warning;
 
 /// End of the Unicode private use area we allocate characters from.
@@ -51,7 +51,7 @@ fn json_string(text: &str) -> String {
 ///
 /// Characters: `codepoint_start` is the shared −8 shift, then each glyph takes two
 /// (the image and its own shift back).
-pub(crate) fn render(settings: &PackSettings, glyphs: &[Glyph], pack: &mut Pack) -> Vec<String> {
+pub(crate) fn render(settings: &PackSettings, glyphs: &[Glyph], signs: &[Sign], pack: &mut Pack) -> Vec<String> {
     let shift = settings.codepoint_start;
     let image = |g: &Glyph| shift + g.index as u32 * 2 - 1;
     let back = |g: &Glyph| shift + g.index as u32 * 2;
@@ -59,6 +59,20 @@ pub(crate) fn render(settings: &PackSettings, glyphs: &[Glyph], pack: &mut Pack)
         pack.warnings.push(Warning { code: "outOfCodepoints", menu: String::new(), item: None, detail: String::new() });
         return Vec::new();
     }
+
+    // A symbol keeps its character for good, so one that would collide is left out.
+    let taken = shift..=shift + glyphs.len() as u32 * 2;
+    let mut used = std::collections::BTreeSet::new();
+    let signs: Vec<&Sign> = signs
+        .iter()
+        .filter(|s| {
+            let ok = !taken.contains(&s.codepoint) && (0xE000..=LAST_CODEPOINT).contains(&s.codepoint) && used.insert(s.codepoint);
+            if !ok {
+                pack.warnings.push(Warning { code: "symbolCodepoint", menu: String::new(), item: None, detail: s.name.clone() });
+            }
+            ok
+        })
+        .collect();
 
     let mut advances = vec![format!("\"{}\": {}", escape(shift), -TITLE_X)];
     advances.extend(glyphs.iter().map(|g| format!("\"{}\": {}", escape(back(g)), g.back)));
@@ -70,6 +84,16 @@ pub(crate) fn render(settings: &PackSettings, glyphs: &[Glyph], pack: &mut Pack)
             g.index,
             g.height,
             escape(image(g))
+        )
+    }));
+    providers.extend(signs.iter().map(|s| {
+        format!(
+            "    {{ \"type\": \"bitmap\", \"file\": \"{}:font/{}.png\", \"ascent\": {}, \"height\": {}, \"chars\": [\"{}\"] }}",
+            settings.namespace,
+            s.file,
+            s.ascent,
+            s.height,
+            escape(s.codepoint)
         )
     }));
     let font = format!("{{\n  \"providers\": [\n{}\n  ]\n}}\n", providers.join(",\n"));
@@ -85,6 +109,11 @@ pub(crate) fn render(settings: &PackSettings, glyphs: &[Glyph], pack: &mut Pack)
     pack.files.push(("assets/minecraft/font/default.json".into(), font.into_bytes()));
     for g in glyphs {
         pack.files.push((format!("assets/{}/textures/font/gui_{}.png", settings.namespace, g.index), g.png.clone()));
+    }
+
+    for s in &signs {
+        pack.files.push((format!("assets/{}/textures/font/{}.png", settings.namespace, s.file), s.png.clone()));
+        pack.symbols.insert(s.name.clone(), char::from_u32(s.codepoint).unwrap_or(' ').to_string());
     }
 
     let ch = |cp: u32| char::from_u32(cp).unwrap_or(' ');
@@ -112,7 +141,7 @@ mod tests {
             Texture { name: "Wide", width: 200, height: 100, rgba: &trimmed },
         ];
         let menus = [menu("a", Some("Chest")), menu("b", Some("Wide")), menu("c", Some("Chest")), menu("d", None)];
-        let pack = build(Delivery::Vanilla, &settings(), &menus, &textures);
+        let pack = build(Delivery::Vanilla, &settings(), &menus, &textures, &[]);
 
         assert!(pack.warnings.is_empty() && pack.configs.is_empty());
         assert_eq!(pack.zip_name, "resourcepack.zip");
@@ -147,8 +176,58 @@ mod tests {
         let textures = [Texture { name: "bg", width: 20, height: 20, rgba: &full }];
         let mut s = settings();
         s.codepoint_start = LAST_CODEPOINT - 1;
-        let pack = build(Delivery::Vanilla, &s, &[menu("a", Some("bg"))], &textures);
+        let pack = build(Delivery::Vanilla, &s, &[menu("a", Some("bg"))], &textures, &[]);
         assert_eq!(pack.warnings[0].code, "outOfCodepoints");
         assert!(pack.files.is_empty() && pack.titles.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod symbol_tests {
+    use crate::tests::{image, menu, settings};
+    use crate::{build, Delivery, Symbol, Texture};
+
+    fn symbol<'a>(name: &'a str, width: u32, height: u32, rgba: &'a [u8], codepoint: u32) -> Symbol<'a> {
+        Symbol { texture: Texture { name, width, height, rgba }, codepoint }
+    }
+
+    #[test]
+    fn symbols_join_the_font_without_any_menu() {
+        let (tag, tall, blank) = (image(20, 9, 20), image(16, 16, 16), image(8, 8, 0));
+        let symbols = [
+            symbol("tag vip", 20, 9, &tag, 0xE800),
+            symbol("coin", 16, 16, &tall, 0xE801),
+            symbol("blank", 8, 8, &blank, 0xE802),
+            symbol("clash", 20, 9, &tag, 0xE800),
+            symbol("low", 20, 9, &tag, 0xE000),
+        ];
+        let pack = build(Delivery::Vanilla, &settings(), &[menu("a", None)], &[], &symbols);
+
+        assert_eq!(pack.warnings.iter().map(|w| (w.code, w.detail.as_str())).collect::<Vec<_>>(), [("symbolEmpty", "blank"), ("symbolCodepoint", "clash"), ("symbolCodepoint", "low")]);
+        assert_eq!(pack.symbols["tag vip"], "\u{E800}");
+        assert_eq!(pack.symbols["coin"], "\u{E801}");
+        assert_eq!(pack.symbols.len(), 2);
+        let font = String::from_utf8_lossy(&pack.files[1].1).into_owned();
+        // 9 px sits one pixel above the capitals and one below; 16 px is centred on them.
+        assert!(font.contains("{ \"type\": \"bitmap\", \"file\": \"daily:font/sym_e800.png\", \"ascent\": 8, \"height\": 9, \"chars\": [\"\\uE800\"] }"), "{font}");
+        assert!(font.contains("\"file\": \"daily:font/sym_e801.png\", \"ascent\": 11, \"height\": 16"), "{font}");
+        assert!(pack.files.iter().any(|f| f.0 == "assets/daily/textures/font/sym_e801.png"));
+        assert!(pack.titles.is_empty() && pack.zip().is_some());
+    }
+
+    #[test]
+    fn pack_plugins_get_symbol_definitions() {
+        let tag = image(20, 9, 20);
+        let symbols = [symbol("tag vip", 20, 9, &tag, 0xE800)];
+        for (delivery, placeholder, needle) in [
+            (Delivery::Nexo, "%nexo_daily_sym_e800%", "daily_sym_e800:\n  texture: daily:ui/sym_e800\n  ascent: 8\n  height: 9\n"),
+            (Delivery::Oraxen, "%oraxen_daily_sym_e800%", "daily_sym_e800:\n  texture: daily/sym_e800\n  ascent: 8\n  height: 9\n"),
+            (Delivery::ItemsAdder, "%img_daily_sym_e800%", "  daily_sym_e800:\n    path: font/sym_e800.png\n    scale_ratio: 9\n    y_position: 8\n"),
+        ] {
+            let pack = build(delivery, &settings(), &[], &[], &symbols);
+            assert_eq!(pack.symbols["tag vip"], placeholder);
+            assert!(String::from_utf8_lossy(&pack.files[0].1).contains(needle), "{}", String::from_utf8_lossy(&pack.files[0].1));
+            assert_eq!(pack.files.len(), 2);
+        }
     }
 }

@@ -77,6 +77,48 @@ pub(crate) struct Glyph {
     pub back: i32,
 }
 
+/// A small picture typed as one character in chat, a prefix or a scoreboard: a
+/// rank tag, an emoji, a currency sign.
+pub struct Symbol<'a> {
+    pub texture: Texture<'a>,
+    /// The character a standalone pack gives it. Chosen by the caller and kept
+    /// between exports, because it ends up saved in other plugins' configs.
+    pub codepoint: u32,
+}
+
+/// One symbol that passed every check.
+pub(crate) struct Sign {
+    pub name: String,
+    /// File stem and, with the namespace in front, the glyph id: `sym_e800`.
+    pub file: String,
+    pub codepoint: u32,
+    pub png: Vec<u8>,
+    pub height: u32,
+    pub ascent: u32,
+}
+
+/// Lines a symbol up with text: capitals are 7 pixels tall and stand on the
+/// baseline, so a taller picture sticks out evenly above and below them.
+fn symbol_ascent(height: u32) -> u32 {
+    (7 + height.saturating_sub(7) / 2).min(height)
+}
+
+fn collect_symbols(symbols: &[Symbol], warnings: &mut Vec<Warning>) -> Vec<Sign> {
+    let mut signs = Vec::new();
+    for s in symbols {
+        let t = &s.texture;
+        let mut warn = |code, detail: String| warnings.push(Warning { code, menu: String::new(), item: None, detail });
+        if t.width > MAX_GLYPH || t.height > MAX_GLYPH {
+            warn("symbolTooLarge", t.name.to_string());
+        } else if visible_width(t) == 0 {
+            warn("symbolEmpty", t.name.to_string());
+        } else if let Ok(png) = nx_pixel::encode_png(t.width, t.height, t.rgba) {
+            signs.push(Sign { name: t.name.to_string(), file: format!("sym_{:04x}", s.codepoint), codepoint: s.codepoint, png, height: t.height, ascent: symbol_ascent(t.height) });
+        }
+    }
+    signs
+}
+
 #[derive(Default, Debug)]
 pub struct Pack {
     /// Every produced file by path. For [`Delivery::Vanilla`] paths are relative to
@@ -86,6 +128,9 @@ pub struct Pack {
     pub configs: Vec<String>,
     /// Full title string per menu id, for menus that got a background.
     pub titles: BTreeMap<String, String>,
+    /// What to type for each symbol, by sprite name: the character itself, or the
+    /// pack plugin's placeholder.
+    pub symbols: BTreeMap<String, String>,
     pub warnings: Vec<Warning>,
     /// Suggested file name for [`Pack::zip`].
     pub zip_name: &'static str,
@@ -149,20 +194,21 @@ fn collect(menus: &[Menu], textures: &[Texture], warnings: &mut Vec<Warning>) ->
     (glyphs, by_menu)
 }
 
-/// Builds everything needed to show the menus' background textures.
-pub fn build(delivery: Delivery, settings: &PackSettings, menus: &[Menu], textures: &[Texture]) -> Pack {
+/// Builds everything needed to show the menus' background textures and the symbols.
+pub fn build(delivery: Delivery, settings: &PackSettings, menus: &[Menu], textures: &[Texture], symbols: &[Symbol]) -> Pack {
     let mut pack = Pack::default();
     let (glyphs, by_menu) = collect(menus, textures, &mut pack.warnings);
-    if glyphs.is_empty() {
+    let signs = collect_symbols(symbols, &mut pack.warnings);
+    if glyphs.is_empty() && signs.is_empty() {
         return pack;
     }
 
     // What to write in a title for "the glyph at this position": shift, glyph, shift back.
     let prefix: Vec<String> = match delivery {
-        Delivery::Vanilla => vanilla::render(settings, &glyphs, &mut pack),
-        Delivery::Nexo => plugins::nexo(settings, &glyphs, &mut pack),
-        Delivery::Oraxen => plugins::oraxen(settings, &glyphs, &mut pack),
-        Delivery::ItemsAdder => plugins::itemsadder(settings, &glyphs, &mut pack),
+        Delivery::Vanilla => vanilla::render(settings, &glyphs, &signs, &mut pack),
+        Delivery::Nexo => plugins::nexo(settings, &glyphs, &signs, &mut pack),
+        Delivery::Oraxen => plugins::oraxen(settings, &glyphs, &signs, &mut pack),
+        Delivery::ItemsAdder => plugins::itemsadder(settings, &glyphs, &signs, &mut pack),
     };
     if prefix.is_empty() {
         return pack;
@@ -196,7 +242,7 @@ pub(crate) mod tests {
     #[test]
     fn no_backgrounds_means_no_pack() {
         for delivery in [Delivery::Vanilla, Delivery::Nexo, Delivery::Oraxen, Delivery::ItemsAdder] {
-            let pack = build(delivery, &settings(), &[menu("a", None)], &[]);
+            let pack = build(delivery, &settings(), &[menu("a", None)], &[], &[]);
             assert!(pack.files.is_empty() && pack.titles.is_empty() && pack.warnings.is_empty());
             assert!(pack.zip().is_none());
         }
@@ -211,7 +257,7 @@ pub(crate) mod tests {
             Texture { name: "empty", width: 20, height: 20, rgba: &empty },
         ];
         let menus = [menu("a", Some("big")), menu("b", Some("small")), menu("c", Some("empty")), menu("d", Some("gone")), menu("e", Some("big"))];
-        let pack = build(Delivery::Vanilla, &settings(), &menus, &textures);
+        let pack = build(Delivery::Vanilla, &settings(), &menus, &textures, &[]);
         assert_eq!(pack.warnings.iter().map(|w| w.code).collect::<Vec<_>>(), ["textureTooLarge", "textureTooSmall", "textureEmpty", "textureMissing"]);
         assert!(pack.files.is_empty() && pack.titles.is_empty());
     }

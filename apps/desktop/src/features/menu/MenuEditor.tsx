@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import { restoreMcAssets } from "@/features/assets/mc";
 import { restorePack } from "@/features/assets/pack";
 import { ExportDialog } from "./ExportDialog";
+import { loadSymbols } from "./symbols";
 import { FlowPanel } from "./Flow";
 import templates from "./templates.json";
 import { ItemInspector, MenuSettings } from "./Inspector";
@@ -332,6 +333,7 @@ export function MenuEditor({ project, view = "design" }: { project: ProjectInfo;
           { name, namespace, mcVersion, codepointStart },
           menus,
           loaded.filter((t) => t !== null),
+          await loadSymbols(project),
         ),
       );
     } catch (e) {

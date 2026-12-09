@@ -1,4 +1,4 @@
-import { Circle, Clipboard, Download, FlipHorizontal, FlipHorizontal2, FlipVertical, FlipVertical2, Grid3x3, Redo2, RotateCcw, RotateCw, Square, SquareDashed, Undo2 } from "lucide-react";
+import { Circle, Clipboard, Download, FlipHorizontal, FlipHorizontal2, FlipVertical, FlipVertical2, Grid3x3, MessageSquareText, Redo2, RotateCcw, RotateCw, Square, SquareDashed, Undo2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { formatHotkey } from "@/app/commands";
 import { cn } from "@/lib/utils";
@@ -48,7 +48,17 @@ function NumberBox({ label, value, unit, onChange }: { label: string; value: num
 /** A pair of buttons sharing one frame. */
 const pairClass = "flex shrink-0 items-center gap-0.5 rounded-md border bg-card p-0.5 [&>button]:size-6";
 
-export function OptionsBar({ onExport, onCopyTitle }: { onExport(scale: number): void; /** Absent where a title makes no sense (icons). */ onCopyTitle?(): void }) {
+export function OptionsBar({
+  onExport,
+  onCopyTitle,
+  onSymbol,
+}: {
+  onExport(scale: number): void;
+  /** Absent where a title makes no sense (icons). */
+  onCopyTitle?(): void;
+  /** Icons only: shows how to type the icon in chat. */
+  onSymbol?(): void;
+}) {
   const { t } = useTranslation();
   const editor = useEditor();
   const s = usePixel();
@@ -195,6 +205,17 @@ export function OptionsBar({ onExport, onCopyTitle }: { onExport(scale: number):
           </button>
         ))}
       </div>
+      {onSymbol && (
+        <button
+          type="button"
+          title={t("pixel.symbol.buttonHint")}
+          onClick={onSymbol}
+          className="flex h-7 shrink-0 items-center gap-1.5 rounded-md border bg-card px-2.5 text-xs font-medium whitespace-nowrap outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <MessageSquareText className="size-3.5" />
+          {t("pixel.symbol.button")}
+        </button>
+      )}
       {onCopyTitle && (
         <button
           type="button"

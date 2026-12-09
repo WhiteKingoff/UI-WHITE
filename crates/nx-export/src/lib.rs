@@ -7,7 +7,7 @@ pub mod deluxemenus;
 mod yaml;
 
 use nx_ir::{Menu, Warning};
-use nx_pack::{Delivery, PackSettings, Texture};
+use nx_pack::{Delivery, PackSettings, Symbol, Texture};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -23,6 +23,8 @@ pub struct Export {
     pub warnings: Vec<Warning>,
     /// Ready-to-paste title per menu that has a background texture.
     pub titles: BTreeMap<String, String>,
+    /// What to type for each chat symbol, by sprite name.
+    pub symbols: BTreeMap<String, String>,
     /// Suggested name for `pack`.
     #[serde(rename = "packName")]
     pub pack_name: &'static str,
@@ -38,8 +40,8 @@ pub enum Target {
 }
 
 /// Builds the background glyphs, then the menu plugin's files that reference them.
-pub fn export(target: Target, delivery: Delivery, settings: &PackSettings, menus: &[Menu], textures: &[Texture]) -> Export {
-    let pack = nx_pack::build(delivery, settings, menus, textures);
+pub fn export(target: Target, delivery: Delivery, settings: &PackSettings, menus: &[Menu], textures: &[Texture], symbols: &[Symbol]) -> Export {
+    let pack = nx_pack::build(delivery, settings, menus, textures, symbols);
     let mut out = match target {
         Target::DeluxeMenus => deluxemenus::export(menus, &pack.titles, &settings.mc_version),
     };
@@ -51,6 +53,7 @@ pub fn export(target: Target, delivery: Delivery, settings: &PackSettings, menus
     out.pack_name = pack.zip_name;
     out.warnings.extend(pack.warnings);
     out.titles = pack.titles;
+    out.symbols = pack.symbols;
     out
 }
 
@@ -67,7 +70,7 @@ mod tests {
             Menu { id: "b".into(), title: "Plain".into(), background: Some("gone".into()), ..Menu::default() },
         ];
         let settings = PackSettings { namespace: "ns".into(), mc_version: "1.21.4".into(), codepoint_start: 0xE000, ..PackSettings::default() };
-        let out = export(Target::DeluxeMenus, Delivery::Vanilla, &settings, &menus, &textures);
+        let out = export(Target::DeluxeMenus, Delivery::Vanilla, &settings, &menus, &textures, &[]);
 
         assert!(out.files[0].content.contains("menu_title: '&f\u{E000}\u{E001}\u{E002}&rShop'\n"));
         assert!(out.files[1].content.contains("menu_title: 'Plain'\n"));
@@ -76,7 +79,7 @@ mod tests {
         assert!(out.pack.is_some());
         assert_eq!(out.pack_name, "resourcepack.zip");
 
-        let nexo = export(Target::DeluxeMenus, Delivery::Nexo, &settings, &menus, &textures);
+        let nexo = export(Target::DeluxeMenus, Delivery::Nexo, &settings, &menus, &textures, &[]);
         assert!(nexo.files[0].content.contains("menu_title: '&f%nexo_shift_-8%%nexo_ns_gui_1%%nexo_shift_-13%&rShop'\n"));
         assert_eq!(nexo.files.last().unwrap().path, "plugins/Nexo/glyphs/ui_white.yml");
         assert_eq!(nexo.pack_name, "nexo-files.zip");
