@@ -24,7 +24,10 @@ interface Wasm {
   nx_doc_composite_ptr(id: number): number;
   nx_doc_flush(id: number): number;
   nx_dirty(index: number): number;
-  nx_stroke_begin(id: number, tool: number, rgba: number, size: number, flags: number, x: number, y: number): number;
+  nx_stroke_begin(id: number, tool: number, rgba: number, size: number, flags: number, x: number, y: number, rgba2: number): number;
+  nx_paste_layer(id: number, x: number, y: number, w: number, h: number, ptr: number, len: number): number;
+  nx_copy(id: number): number;
+  nx_outline(id: number, rgba: number, corners: number): number;
   nx_stroke_move(id: number, x: number, y: number): void;
   nx_stroke_end(id: number): number;
   nx_stroke_cancel(id: number): void;
@@ -185,14 +188,23 @@ export interface DirtyRect {
 }
 
 /** Engine tool codes (nx_pixel::Tool). */
-export const TOOL_CODE = { pencil: 0, eraser: 1, line: 2, rect: 3, ellipse: 4, move: 5, dither: 6 } as const;
+export const TOOL_CODE = { pencil: 0, eraser: 1, line: 2, rect: 3, ellipse: 4, move: 5, dither: 6, shade: 7, gradient: 8 } as const;
 /** How a new shape combines with the selection already there. */
 export const SELECT_MODE = { replace: 0, add: 1, subtract: 2 } as const;
 export type SelectMode = (typeof SELECT_MODE)[keyof typeof SELECT_MODE];
 /** Flips and quarter turns of the selection. */
 export const TURN = { flipX: 0, flipY: 1, right: 2, left: 3 } as const;
 
-export const FLAG = { round: 1, filled: 2, pixelPerfect: 4, mirrorX: 8, mirrorY: 16 } as const;
+export const FLAG = { round: 1, filled: 2, pixelPerfect: 4, mirrorX: 8, mirrorY: 16, alphaLock: 32, darken: 64, dither: 128 } as const;
+
+/** Pixels cut out of a layer: where they were, and their RGBA. */
+export interface Clip {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rgba: Uint8Array;
+}
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -238,8 +250,9 @@ export class PixelDoc {
     return new Uint8Array(w().memory.buffer, w().nx_doc_composite_ptr(this.id), width * height * 4);
   }
 
-  strokeBegin(tool: number, color: number, size: number, flags: number, x: number, y: number) {
-    check(w().nx_stroke_begin(this.id, tool, color, size, flags, x, y));
+  /** `color2` is where a gradient ends. */
+  strokeBegin(tool: number, color: number, size: number, flags: number, x: number, y: number, color2 = color) {
+    check(w().nx_stroke_begin(this.id, tool, color, size, flags, x, y, color2));
   }
   strokeMove(x: number, y: number) {
     w().nx_stroke_move(this.id, x, y);
@@ -330,6 +343,23 @@ export class PixelDoc {
   /** Draws an RGBA image over the active layer, inside the selection only. */
   paste(x: number, y: number, width: number, height: number, rgba: Uint8Array) {
     check(withBytes(rgba, (p, n) => w().nx_paste(this.id, x, y, width, height, p, n)));
+  }
+  /** The selected pixels of the active layer, or all of it; null when there is nothing. */
+  copy(): Clip | null {
+    check(w().nx_copy(this.id));
+    const r = JSON.parse(decoder.decode(takeResult())) as { x: number; y: number; w: number; h: number };
+    return r.w > 0 ? { x: r.x, y: r.y, width: r.w, height: r.h, rgba: blob() } : null;
+  }
+  /** The clip on a new layer with its top-left at (x, y), selected for the move tool. False when it missed the canvas. */
+  pasteLayer(x: number, y: number, clip: Clip): boolean {
+    const code = withBytes(clip.rgba, (p, n) => w().nx_paste_layer(this.id, x, y, clip.width, clip.height, p, n));
+    if (code === 1) return false;
+    check(code);
+    return true;
+  }
+  /** A 1px outline around what is drawn on the active layer. */
+  outline(color: number, corners: boolean) {
+    check(w().nx_outline(this.id, color, corners ? 1 : 0));
   }
   /** Flips or turns the selection, or everything on the layer when nothing is selected. */
   turn(turn: (typeof TURN)[keyof typeof TURN]) {

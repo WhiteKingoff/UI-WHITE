@@ -234,9 +234,12 @@ pub const FLAG_FILLED: u32 = 2;
 pub const FLAG_PIXEL_PERFECT: u32 = 4;
 pub const FLAG_MIRROR_X: u32 = 8;
 pub const FLAG_MIRROR_Y: u32 = 16;
+pub const FLAG_ALPHA_LOCK: u32 = 32;
+pub const FLAG_DARKEN: u32 = 64;
+pub const FLAG_DITHER: u32 = 128;
 
 #[no_mangle]
-pub extern "C" fn nx_stroke_begin(id: i32, tool: u32, rgba: u32, size: u32, flags: u32, x: i32, y: i32) -> i32 {
+pub extern "C" fn nx_stroke_begin(id: i32, tool: u32, rgba: u32, size: u32, flags: u32, x: i32, y: i32, rgba2: u32) -> i32 {
     let Some(tool) = u8::try_from(tool).ok().and_then(Tool::from_u8) else {
         return ERR_BAD_ARG;
     };
@@ -249,6 +252,10 @@ pub extern "C" fn nx_stroke_begin(id: i32, tool: u32, rgba: u32, size: u32, flag
         pixel_perfect: flags & FLAG_PIXEL_PERFECT != 0,
         mirror_x: flags & FLAG_MIRROR_X != 0,
         mirror_y: flags & FLAG_MIRROR_Y != 0,
+        alpha_lock: flags & FLAG_ALPHA_LOCK != 0,
+        color2: unpack(rgba2),
+        darken: flags & FLAG_DARKEN != 0,
+        dither: flags & FLAG_DITHER != 0,
     };
     status(id, |doc, _| doc.stroke_begin(opts, x, y))
 }
@@ -925,6 +932,39 @@ pub extern "C" fn nx_selection(id: i32) -> i32 {
 pub unsafe extern "C" fn nx_paste(id: i32, x: i32, y: i32, w: u32, h: u32, ptr: *const u8, len: usize) -> i32 {
     let rgba = std::slice::from_raw_parts(ptr, len);
     status(id, |doc, _| doc.paste(x, y, w, h, rgba).map(|_| ()))
+}
+
+/// Puts the image on a new layer, selected. Returns 0, or 1 when nothing landed on the canvas.
+///
+/// # Safety
+/// See [`input`].
+#[no_mangle]
+pub unsafe extern "C" fn nx_paste_layer(id: i32, x: i32, y: i32, w: u32, h: u32, ptr: *const u8, len: usize) -> i32 {
+    let rgba = input(ptr, len);
+    let mut landed = true;
+    let code = status(id, |doc, _| doc.paste_layer(x, y, w, h, rgba).map(|ok| landed = ok));
+    if code == 0 && !landed { 1 } else { code }
+}
+
+/// Copies the selected pixels of the active layer. Result buffer: `{"x","y","w","h"}`
+/// (w = 0 when there is nothing); blob buffer: their RGBA.
+#[no_mangle]
+pub extern "C" fn nx_copy(id: i32) -> i32 {
+    // The state is borrowed while the document is: take the pixels first, store them after.
+    let Some(copied) = with_doc(id, None, |doc, _| Some(doc.copy_selected())) else { return ERR_BAD_HANDLE };
+    let (r, px) = copied.unwrap_or((nx_pixel::Rect::EMPTY, Vec::new()));
+    STATE.with(|st| {
+        let st = &mut *st.borrow_mut();
+        st.result = format!(r#"{{"x":{},"y":{},"w":{},"h":{}}}"#, r.x, r.y, r.w, r.h).into_bytes();
+        st.blob = px;
+    });
+    0
+}
+
+/// A 1px outline in `rgba` around what is drawn; `corners` != 0 also fills diagonal gaps.
+#[no_mangle]
+pub extern "C" fn nx_outline(id: i32, rgba: u32, corners: u32) -> i32 {
+    status(id, |doc, _| doc.outline(unpack(rgba), corners != 0).map(|_| ()))
 }
 
 /// `turn`: 0 flip horizontally, 1 flip vertically, 2 quarter turn right, 3 left.

@@ -1,4 +1,4 @@
-import { Circle, Eraser, Grip, Lasso, Move, PaintBucket, Pencil, Pipette, Slash, Square, SquareDashed, Type, WandSparkles } from "lucide-react";
+import { Blend, Circle, Eraser, Grip, Lasso, Move, PaintBucket, Pencil, Pipette, Slash, Square, SquareDashed, SunMoon, Type, WandSparkles } from "lucide-react";
 import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
 import { IconButton } from "./controls";
@@ -17,11 +17,13 @@ const ICONS: Record<ToolId, React.ReactNode> = {
   lasso: <Lasso />,
   wand: <WandSparkles />,
   dither: <Grip />,
+  shade: <SunMoon />,
+  gradient: <Blend />,
   text: <Type />,
 };
 
 /** Tools by what they do: placing, selecting, painting, shapes, sampling. */
-const GROUPS: ToolId[][] = [["move"], ["select", "lasso", "wand"], ["pencil", "eraser", "fill", "dither"], ["line", "rect", "ellipse", "text"], ["picker"]];
+const GROUPS: ToolId[][] = [["move"], ["select", "lasso", "wand"], ["pencil", "eraser", "fill", "dither", "shade", "gradient"], ["line", "rect", "ellipse", "text"], ["picker"]];
 
 export function ToolRail() {
   const { t } = useTranslation();

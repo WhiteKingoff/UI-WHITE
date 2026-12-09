@@ -196,7 +196,7 @@ mod tests {
     use crate::{Document, StrokeOpts, Tool};
 
     fn dot(doc: &mut Document, x: i32, y: i32, color: [u8; 4]) {
-        let opts = StrokeOpts { tool: Tool::Pencil, color, size: 1, round: false, filled: false, pixel_perfect: false, mirror_x: false, mirror_y: false };
+        let opts = StrokeOpts::new(Tool::Pencil, color);
         doc.stroke_begin(opts, x, y).unwrap();
         doc.stroke_end();
     }

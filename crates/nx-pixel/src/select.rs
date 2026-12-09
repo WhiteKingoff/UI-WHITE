@@ -217,7 +217,7 @@ mod tests {
     use crate::{StrokeOpts, Tool};
 
     fn opts(tool: Tool) -> StrokeOpts {
-        StrokeOpts { tool, color: [255, 0, 0, 255], size: 1, round: false, filled: true, pixel_perfect: false, mirror_x: false, mirror_y: false }
+        StrokeOpts { filled: true, ..StrokeOpts::new(tool, [255, 0, 0, 255]) }
     }
 
     fn selected(doc: &Document) -> Vec<usize> {

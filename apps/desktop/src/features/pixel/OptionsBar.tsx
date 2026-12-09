@@ -1,4 +1,4 @@
-import { Circle, Clipboard, Download, FlipHorizontal, FlipHorizontal2, FlipVertical, FlipVertical2, Grid3x3, Maximize2, MessageSquareText, Redo2, RotateCcw, RotateCw, Square, SquareDashed, Undo2 } from "lucide-react";
+import { Circle, Clipboard, Download, SquareDashedBottom, FlipHorizontal, FlipHorizontal2, FlipVertical, FlipVertical2, Grid3x3, Maximize2, MessageSquareText, Redo2, RotateCcw, RotateCw, Square, SquareDashed, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatHotkey } from "@/app/commands";
@@ -66,9 +66,10 @@ export function OptionsBar({
   const s = usePixel();
   const [sizeOpen, setSizeOpen] = useState(false);
   const freehand = s.tool === "pencil" || s.tool === "eraser";
+  const paints = freehand || s.tool === "dither" || s.tool === "line" || s.tool === "rect" || s.tool === "ellipse" || s.tool === "gradient";
   const selecting = isSelectTool(s.tool);
   const box = s.tool === "rect" || s.tool === "ellipse";
-  const brush = freehand || box || s.tool === "line" || s.tool === "dither";
+  const brush = freehand || box || s.tool === "line" || s.tool === "dither" || s.tool === "shade";
   const opacity = Math.round((alphaOf(s.primary) / 255) * 100);
 
   return (
@@ -117,6 +118,18 @@ export function OptionsBar({
               <RotateCw />
             </IconButton>
           </div>
+          <button
+            type="button"
+            title={t("pixel.outlineHint")}
+            onClick={() => editor.act((d) => d.outline(s.primary, s.outlineCorners))}
+            className="flex h-7 shrink-0 items-center gap-1.5 rounded-md border bg-card px-2 text-xs whitespace-nowrap outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <SquareDashedBottom className="size-3.5" />
+            {t("pixel.outline")}
+          </button>
+          <Switch checked={s.outlineCorners} onChange={(outlineCorners) => s.set({ outlineCorners })}>
+            {t("pixel.outlineCorners")}
+          </Switch>
           <Divider />
         </>
       )}
@@ -163,7 +176,20 @@ export function OptionsBar({
         <Grid3x3 />
       </IconButton>
 
-      {(freehand || box || selecting || s.tool === "fill") && <Divider />}
+      {(paints || selecting || s.tool === "fill" || s.tool === "shade") && <Divider />}
+      {paints && (
+        <Switch checked={s.alphaLock} onChange={(alphaLock) => s.set({ alphaLock })}>
+          {t("pixel.alphaLock")}
+        </Switch>
+      )}
+      {s.tool === "gradient" && (
+        <Switch checked={s.gradientDither} onChange={(gradientDither) => s.set({ gradientDither })}>
+          {t("pixel.gradientDither")}
+        </Switch>
+      )}
+      {(s.tool === "shade" || s.tool === "gradient") && (
+        <span className="shrink-0 text-[11px] whitespace-nowrap text-muted-foreground/80">{t(`pixel.${s.tool}Hint`)}</span>
+      )}
       {freehand && (
         <Switch checked={s.pixelPerfect} onChange={(pixelPerfect) => s.set({ pixelPerfect })}>
           {t("pixel.pixelPerfect")}

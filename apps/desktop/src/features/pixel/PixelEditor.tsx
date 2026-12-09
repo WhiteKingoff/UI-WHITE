@@ -18,7 +18,7 @@ import { TextOverlay } from "./TextOverlay";
 import { toHex } from "./color";
 import { ColorPanel } from "./ColorPanel";
 import { Editor, EditorContext } from "./editor";
-import { EngineError, loadEngine, PixelDoc } from "./engine";
+import { type Clip, EngineError, loadEngine, PixelDoc } from "./engine";
 import { LayersPanel } from "./LayersPanel";
 import { OptionsBar } from "./OptionsBar";
 import { OnionSkin, Timeline } from "./Timeline";
@@ -98,6 +98,39 @@ function ZoomStrip({ editor }: { editor: Editor }) {
       </IconButton>
     </div>
   );
+}
+
+/** The last copy, kept as exact pixels: the system clipboard only holds a PNG of it. */
+let clipboard: (Clip & { docWidth: number; docHeight: number }) | null = null;
+
+function clipCanvas(clip: Clip): HTMLCanvasElement {
+  const canvas = document.createElement("canvas");
+  canvas.width = clip.width;
+  canvas.height = clip.height;
+  canvas.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(clip.rgba), clip.width, clip.height), 0, 0);
+  return canvas;
+}
+
+/** Best effort: other programs get a PNG; without permission only our own paste works. */
+async function writeClipImage(clip: Clip) {
+  try {
+    const blob = await new Promise<Blob | null>((resolve) => clipCanvas(clip).toBlob(resolve, "image/png"));
+    if (!blob || typeof ClipboardItem === "undefined") return;
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+  } catch {
+    // The clipboard API may be refused; the in-app copy still works.
+  }
+}
+
+async function readClipImage(file: Blob): Promise<Clip> {
+  const bitmap = await createImageBitmap(file);
+  const canvas = document.createElement("canvas");
+  canvas.width = bitmap.width;
+  canvas.height = bitmap.height;
+  const ctx = canvas.getContext("2d")!;
+  ctx.drawImage(bitmap, 0, 0);
+  const data = ctx.getImageData(0, 0, bitmap.width, bitmap.height).data;
+  return { x: 0, y: 0, width: bitmap.width, height: bitmap.height, rgba: new Uint8Array(data.buffer.slice(0)) };
 }
 
 export function PixelEditor({ project, kind }: { project: ProjectInfo; kind: SpriteKind }) {
@@ -320,6 +353,68 @@ export function PixelEditor({ project, kind }: { project: ProjectInfo; kind: Spr
       fail(err);
     }
   };
+
+  // Copy and paste between sprites; images from other programs come through the system clipboard.
+  useEffect(() => {
+    const copy = (cut: boolean) => {
+      const current = editorRef.current;
+      if (!current) return false;
+      const clip = current.doc.copy();
+      if (!clip) {
+        toast.info(t("pixel.clip.nothing"));
+        return true;
+      }
+      const size = usePixel.getState().doc;
+      clipboard = { ...clip, docWidth: size?.width ?? 0, docHeight: size?.height ?? 0 };
+      if (cut && usePixel.getState().selection) current.act((d) => d.clearSelected());
+      void writeClipImage(clip);
+      return true;
+    };
+    const paste = (clip: Clip, keepPlace: boolean) => {
+      const current = editorRef.current;
+      if (!current) return;
+      const doc = usePixel.getState().doc ?? { width: clip.width, height: clip.height };
+      // Where it was cut from, when that is on this canvas; otherwise in the middle.
+      const x = keepPlace ? clip.x : Math.floor((doc.width - clip.width) / 2);
+      const y = keepPlace ? clip.y : Math.floor((doc.height - clip.height) / 2);
+      let landed = false;
+      current.act((d) => void (landed = d.pasteLayer(x, y, clip)));
+      if (landed) usePixel.getState().set({ tool: "move" });
+      else toast.info(t("pixel.clip.missed"));
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target;
+      if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+      if (!(isMac ? e.metaKey : e.ctrlKey) || e.altKey) return;
+      if ((e.code === "KeyC" || e.code === "KeyX") && copy(e.code === "KeyX")) e.preventDefault();
+    };
+    const onPaste = (e: ClipboardEvent) => {
+      const target = e.target;
+      if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+      const current = editorRef.current;
+      if (!current) return;
+      e.preventDefault();
+      const file = [...(e.clipboardData?.files ?? [])].find((f) => f.type.startsWith("image/"));
+      const ours = () => {
+        if (!clipboard) return;
+        const size = usePixel.getState().doc;
+        paste(clipboard, clipboard.docWidth === size?.width && clipboard.docHeight === size?.height);
+      };
+      if (!file) return ours();
+      // Our own copy is on the system clipboard as a PNG too: the same size means it is
+      // still ours, and its exact pixels and place are better than the PNG.
+      void readClipImage(file).then((image) => {
+        if (clipboard && image.width === clipboard.width && image.height === clipboard.height) ours();
+        else paste(image, false);
+      }, fail);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("paste", onPaste);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("paste", onPaste);
+    };
+  }, [t, fail]);
 
   // Editor hotkeys. `code` keeps them working on any keyboard layout.
   useEffect(() => {

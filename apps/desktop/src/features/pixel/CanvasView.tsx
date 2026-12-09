@@ -173,12 +173,18 @@ export function CanvasView({ editor }: { editor: Editor }) {
       (s.round ? FLAG.round : 0) |
       (s.filled ? FLAG.filled : 0) |
       (s.pixelPerfect ? FLAG.pixelPerfect : 0) |
-      (s.mirrorX && tool !== "move" ? FLAG.mirrorX : 0) |
-      (s.mirrorY && tool !== "move" ? FLAG.mirrorY : 0);
+      (s.mirrorX && tool !== "move" && tool !== "gradient" ? FLAG.mirrorX : 0) |
+      (s.mirrorY && tool !== "move" && tool !== "gradient" ? FLAG.mirrorY : 0) |
+      (s.alphaLock && tool !== "move" ? FLAG.alphaLock : 0) |
+      // The right button shades darker.
+      (tool === "shade" && secondary ? FLAG.darken : 0) |
+      (tool === "gradient" && s.gradientDither ? FLAG.dither : 0);
     const ink = tool === "eraser" ? pack(0, 0, 0, 255) : color;
-    const started = editor.act((doc) => doc.strokeBegin(TOOL_CODE[tool], ink, s.size, flags, x, y));
+    // A gradient runs from the button's colour to the other one.
+    const ink2 = secondary ? s.primary : s.secondary;
+    const started = editor.act((doc) => doc.strokeBegin(TOOL_CODE[tool], ink, s.size, flags, x, y, ink2));
     if (started) {
-      const shape = tool === "line" ? "line" : tool === "rect" || tool === "ellipse" ? "box" : null;
+      const shape = tool === "line" || tool === "gradient" ? "line" : tool === "rect" || tool === "ellipse" ? "box" : null;
       drag.current = { kind: "stroke", sx: x, sy: y, shape };
     }
   };
@@ -218,7 +224,7 @@ export function CanvasView({ editor }: { editor: Editor }) {
     const hover = s.hover;
     if (inside ? !hover || hover[0] !== x || hover[1] !== y : hover !== null) s.set({ hover: inside ? [x, y] : null });
 
-    const brush = s.tool === "pencil" || s.tool === "eraser" || s.tool === "dither" || s.tool === "line" || s.tool === "rect" || s.tool === "ellipse";
+    const brush = s.tool === "pencil" || s.tool === "eraser" || s.tool === "dither" || s.tool === "shade" || s.tool === "line" || s.tool === "rect" || s.tool === "ellipse";
     renderer.cursor = { x, y, size: brush && !e.altKey ? s.size : 1 };
     renderer.invalidate();
 
@@ -284,9 +290,20 @@ export function CanvasView({ editor }: { editor: Editor }) {
     }
   };
 
+  // Wheel and pinch zoom; a touchpad sends many small steps, so they add up first.
+  const wheel = useRef(0);
   const onWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
+    const renderer = rendererRef.current!;
+    if (e.shiftKey) {
+      renderer.pan(-(e.deltaY || e.deltaX), 0);
+      return;
+    }
+    const lines = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 400 : 1;
+    wheel.current += e.deltaY * lines;
+    if (Math.abs(wheel.current) < 40) return;
     const rect = e.currentTarget.getBoundingClientRect();
-    rendererRef.current!.zoomStep(e.deltaY < 0 ? 1 : -1, e.clientX - rect.left, e.clientY - rect.top);
+    renderer.zoomStep(wheel.current < 0 ? 1 : -1, e.clientX - rect.left, e.clientY - rect.top);
+    wheel.current = 0;
   };
 
   return (

@@ -19,6 +19,11 @@ pub enum Tool {
     Move = 5,
     /// A pencil that paints every other pixel, in a checkerboard.
     Dither = 6,
+    /// Lightens painted pixels (or darkens, with `darken`), shifting their hue
+    /// the way pixel artists do: lighter towards yellow, darker towards blue.
+    Shade = 7,
+    /// Drags a gradient from `color` to `color2` over the layer or the selection.
+    Gradient = 8,
 }
 
 impl Tool {
@@ -31,6 +36,8 @@ impl Tool {
             4 => Tool::Ellipse,
             5 => Tool::Move,
             6 => Tool::Dither,
+            7 => Tool::Shade,
+            8 => Tool::Gradient,
             _ => return None,
         })
     }
@@ -50,6 +57,97 @@ pub struct StrokeOpts {
     pub pixel_perfect: bool,
     pub mirror_x: bool,
     pub mirror_y: bool,
+    /// Paint only where something is drawn already, keeping its transparency.
+    pub alpha_lock: bool,
+    /// The gradient's end colour.
+    pub color2: Rgba,
+    /// Shade: darken instead of lighten.
+    pub darken: bool,
+    /// Gradient: two colours in an ordered-dither pattern instead of a blend.
+    pub dither: bool,
+}
+
+impl StrokeOpts {
+    /// A 1px square pencil with nothing switched on.
+    pub fn new(tool: Tool, color: Rgba) -> Self {
+        StrokeOpts {
+            tool,
+            color,
+            size: 1,
+            round: false,
+            filled: false,
+            pixel_perfect: false,
+            mirror_x: false,
+            mirror_y: false,
+            alpha_lock: false,
+            color2: color,
+            darken: false,
+            dither: false,
+        }
+    }
+}
+
+/// 4×4 Bayer matrix: the order pixels switch colour in an ordered dither.
+const BAYER: [u8; 16] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+
+fn to_hsv(c: Rgba) -> (f32, f32, f32) {
+    let [r, g, b] = [c[0] as f32 / 255.0, c[1] as f32 / 255.0, c[2] as f32 / 255.0];
+    let max = r.max(g).max(b);
+    let d = max - r.min(g).min(b);
+    let h = if d == 0.0 {
+        0.0
+    } else if max == r {
+        60.0 * ((g - b) / d).rem_euclid(6.0)
+    } else if max == g {
+        60.0 * ((b - r) / d + 2.0)
+    } else {
+        60.0 * ((r - g) / d + 4.0)
+    };
+    (h, if max == 0.0 { 0.0 } else { d / max }, max)
+}
+
+fn from_hsv(h: f32, s: f32, v: f32, a: u8) -> Rgba {
+    let c = v * s;
+    let x = c * (1.0 - ((h / 60.0).rem_euclid(2.0) - 1.0).abs());
+    let (r, g, b) = match (h.rem_euclid(360.0) / 60.0) as u32 {
+        0 => (c, x, 0.0),
+        1 => (x, c, 0.0),
+        2 => (0.0, c, x),
+        3 => (0.0, x, c),
+        4 => (x, 0.0, c),
+        _ => (c, 0.0, x),
+    };
+    let m = v - c;
+    let f = |u: f32| ((u + m) * 255.0).round().clamp(0.0, 255.0) as u8;
+    [f(r), f(g), f(b), a]
+}
+
+/// One step lighter or darker, with the hue turned towards warm light or cool shadow.
+pub fn shade(c: Rgba, darken: bool) -> Rgba {
+    let (h, s, v) = to_hsv(c);
+    // Greys have no hue to turn.
+    let toward = |target: f32| {
+        if s < 0.05 {
+            return h;
+        }
+        let diff = (target - h + 540.0).rem_euclid(360.0) - 180.0;
+        h + diff.clamp(-8.0, 8.0)
+    };
+    let out = if darken {
+        from_hsv(toward(240.0), (s + 0.05).min(1.0), (v - 0.12).max(0.0), c[3])
+    } else {
+        from_hsv(toward(60.0), (s - 0.04).max(0.0), (v + 0.12).min(1.0), c[3])
+    };
+    if out[..3] == c[..3] && !darken && v >= 1.0 && s > 0.0 {
+        // Already as bright as it gets: wash it out instead.
+        return from_hsv(h, (s - 0.12).max(0.0), 1.0, c[3]);
+    }
+    out
+}
+
+fn lerp(a: Rgba, b: Rgba, t: f32) -> Rgba {
+    let f = |i: usize| (a[i] as f32 + (b[i] as f32 - a[i] as f32) * t).round() as u8;
+    [f(0), f(1), f(2), f(3)]
 }
 
 #[derive(Debug)]
@@ -103,6 +201,11 @@ impl Painter<'_> {
     }
 
     fn put1(&mut self, x: i32, y: i32, add: bool) {
+        let color = self.s.opts.color;
+        self.paint(x, y, add, color);
+    }
+
+    fn paint(&mut self, x: i32, y: i32, add: bool, c: Rgba) {
         if x < 0 || y < 0 || x >= self.w || y >= self.h {
             return;
         }
@@ -111,20 +214,29 @@ impl Painter<'_> {
             return;
         }
         let p = i * 4;
+        let tool = self.s.opts.tool;
+        // Shading needs something to shade; the alpha lock keeps empty pixels empty.
+        if (tool == Tool::Shade || (self.s.opts.alpha_lock && tool != Tool::Eraser)) && self.s.before[p + 3] == 0 {
+            return;
+        }
         if add {
             if self.s.count[i] == 0 {
                 let b = [self.s.before[p], self.s.before[p + 1], self.s.before[p + 2], self.s.before[p + 3]];
-                let c = self.s.opts.color;
-                let out = if self.s.opts.tool == Tool::Eraser {
-                    let a = (b[3] as u32 * (255 - c[3] as u32) + 127) / 255;
-                    if a == 0 {
-                        [0; 4]
-                    } else {
-                        [b[0], b[1], b[2], a as u8]
+                let mut out = match tool {
+                    Tool::Eraser => {
+                        let a = (b[3] as u32 * (255 - c[3] as u32) + 127) / 255;
+                        if a == 0 {
+                            [0; 4]
+                        } else {
+                            [b[0], b[1], b[2], a as u8]
+                        }
                     }
-                } else {
-                    over(b, c)
+                    Tool::Shade => shade(b, self.s.opts.darken),
+                    _ => over(b, c),
                 };
+                if self.s.opts.alpha_lock && tool != Tool::Eraser {
+                    out[3] = b[3];
+                }
                 self.px[p..p + 4].copy_from_slice(&out);
             }
             self.s.count[i] = self.s.count[i].saturating_add(1);
@@ -160,6 +272,26 @@ impl Painter<'_> {
                     }
                 }
                 self.put(cx - o + dx, cy - o + dy, add);
+            }
+        }
+    }
+
+    /// Every pixel of the layer (inside the selection) along the line from
+    /// (x0, y0) to (x1, y1): the start colour before it, the end colour past it.
+    fn gradient(&mut self, x0: i32, y0: i32, x1: i32, y1: i32) {
+        let (dx, dy) = ((x1 - x0) as f32, (y1 - y0) as f32);
+        let len2 = dx * dx + dy * dy;
+        let (c0, c1, dither) = (self.s.opts.color, self.s.opts.color2, self.s.opts.dither);
+        for y in 0..self.h {
+            for x in 0..self.w {
+                let t = if len2 == 0.0 { 0.0 } else { (((x - x0) as f32 * dx + (y - y0) as f32 * dy) / len2).clamp(0.0, 1.0) };
+                let c = if dither {
+                    let threshold = (BAYER[((y & 3) * 4 + (x & 3)) as usize] as f32 + 0.5) / 16.0;
+                    if t > threshold { c1 } else { c0 }
+                } else {
+                    lerp(c0, c1, t)
+                };
+                self.paint(x, y, true, c);
             }
         }
     }
@@ -338,8 +470,8 @@ impl Document {
         });
         match opts.tool {
             Tool::Move => {}
-            Tool::Pencil | Tool::Eraser | Tool::Dither => self.with_painter(|p| p.stamp(x, y, true)),
-            Tool::Line | Tool::Rect | Tool::Ellipse => self.redraw_shape(x, y),
+            Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Shade => self.with_painter(|p| p.stamp(x, y, true)),
+            Tool::Line | Tool::Rect | Tool::Ellipse | Tool::Gradient => self.redraw_shape(x, y),
         }
         Ok(())
     }
@@ -350,8 +482,8 @@ impl Document {
             return;
         }
         match stroke.opts.tool {
-            Tool::Pencil | Tool::Eraser | Tool::Dither => self.freehand_to(x, y),
-            Tool::Line | Tool::Rect | Tool::Ellipse => self.redraw_shape(x, y),
+            Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Shade => self.freehand_to(x, y),
+            Tool::Line | Tool::Rect | Tool::Ellipse | Tool::Gradient => self.redraw_shape(x, y),
             Tool::Move => self.shift_layer(x, y),
         }
         if let Some(stroke) = &mut self.stroke {
@@ -411,6 +543,7 @@ impl Document {
                 Tool::Line => p.line(sx, sy, x, y),
                 Tool::Rect => p.rect(sx, sy, x, y),
                 Tool::Ellipse => p.ellipse(sx, sy, x, y),
+                Tool::Gradient => p.gradient(sx, sy, x, y),
                 _ => {}
             }
         });
@@ -482,6 +615,44 @@ impl Document {
             self.layers[stroke.layer].pixels = stroke.before;
             self.mark_dirty(self.bounds());
         }
+    }
+
+    /// Draws a 1px outline in `color` around everything on the active layer
+    /// (inside the selection only): empty pixels that touch a drawn one, by a
+    /// side or, with `corners`, also diagonally. Returns true when anything changed.
+    pub fn outline(&mut self, color: Rgba, corners: bool) -> Result<bool, PixelError> {
+        self.stroke_cancel();
+        let layer = self.editable_layer()?;
+        let (w, h) = (self.width as i32, self.height as i32);
+        let before = self.layers[layer].pixels.clone();
+        let drawn = |x: i32, y: i32| x >= 0 && y >= 0 && x < w && y < h && before[((y * w + x) * 4 + 3) as usize] != 0;
+        let mask = self.selection.as_deref();
+        let px = &mut self.layers[layer].pixels;
+        let mut t = NO_TOUCH;
+        for y in 0..h {
+            for x in 0..w {
+                let i = (y * w + x) as usize;
+                if before[i * 4 + 3] != 0 || mask.is_some_and(|m| m[i] == 0) {
+                    continue;
+                }
+                let side = drawn(x - 1, y) || drawn(x + 1, y) || drawn(x, y - 1) || drawn(x, y + 1);
+                let corner = corners && (drawn(x - 1, y - 1) || drawn(x + 1, y - 1) || drawn(x - 1, y + 1) || drawn(x + 1, y + 1));
+                if side || corner {
+                    px[i * 4..i * 4 + 4].copy_from_slice(&color);
+                    t = [t[0].min(x), t[1].min(y), t[2].max(x), t[3].max(y)];
+                }
+            }
+        }
+        let rect = touched_rect(t);
+        if rect.is_empty() {
+            return Ok(false);
+        }
+        let b = copy_rect(&before, self.width, rect);
+        let a = copy_rect(&self.layers[layer].pixels, self.width, rect);
+        let id = self.layers[layer].id;
+        self.mark_dirty(rect);
+        self.push_edit(Edit::Pixels { layer: id, rect, before: b, after: a });
+        Ok(true)
     }
 
     /// Paint bucket on the active layer. Returns true when anything changed.
@@ -578,16 +749,61 @@ mod tests {
     const BLUE: Rgba = [0, 0, 255, 255];
 
     fn opts(tool: Tool) -> StrokeOpts {
-        StrokeOpts {
-            tool,
-            color: RED,
-            size: 1,
-            round: false,
-            filled: false,
-            pixel_perfect: false,
-            mirror_x: false,
-            mirror_y: false,
-        }
+        StrokeOpts::new(tool, RED)
+    }
+
+    #[test]
+    fn shade_lightens_and_darkens_drawn_pixels_once() {
+        let mut doc = Document::new(3, 1).unwrap();
+        drag(&mut doc, opts(Tool::Pencil), &[(0, 0), (1, 0)]);
+        // Back and forth over the same pixels: each changes once per stroke.
+        assert!(drag(&mut doc, opts(Tool::Shade), &[(0, 0), (2, 0), (0, 0)]));
+        let light = doc.pick(0, 0);
+        assert!(light[1] > 0 && light[0] == 255, "lighter and warmer: {light:?}");
+        assert_eq!(doc.pick(1, 0), light);
+        assert_eq!(doc.pick(2, 0)[3], 0, "empty pixels stay empty");
+        drag(&mut doc, StrokeOpts { darken: true, ..opts(Tool::Shade) }, &[(0, 0)]);
+        drag(&mut doc, StrokeOpts { darken: true, ..opts(Tool::Shade) }, &[(0, 0)]);
+        let dark = doc.pick(0, 0);
+        assert!(dark[0] < 255 && dark[2] > 0, "darker and cooler: {dark:?}");
+    }
+
+    #[test]
+    fn alpha_lock_paints_only_drawn_pixels() {
+        let mut doc = Document::new(3, 1).unwrap();
+        drag(&mut doc, StrokeOpts { color: [0, 0, 255, 128], ..opts(Tool::Pencil) }, &[(1, 0)]);
+        drag(&mut doc, StrokeOpts { alpha_lock: true, ..opts(Tool::Pencil) }, &[(0, 0), (2, 0)]);
+        assert_eq!(ascii(&doc), ".#.\n");
+        assert_eq!(doc.pick(1, 0)[3], 128);
+        assert!(doc.pick(1, 0)[0] > 200);
+    }
+
+    #[test]
+    fn gradient_blends_or_dithers_between_colours() {
+        let mut doc = Document::new(5, 1).unwrap();
+        let o = StrokeOpts { color2: BLUE, ..opts(Tool::Gradient) };
+        assert!(drag(&mut doc, o, &[(0, 0), (2, 0), (4, 0)]));
+        assert_eq!(doc.pick(0, 0), RED);
+        assert_eq!(doc.pick(4, 0), BLUE);
+        assert_eq!(doc.pick(2, 0), [128, 0, 128, 255]);
+        let mut d = Document::new(16, 4).unwrap();
+        drag(&mut d, StrokeOpts { dither: true, ..o }, &[(0, 0), (15, 0)]);
+        let pixels: Vec<Rgba> = (0..16).flat_map(|x| (0..4).map(move |y| (x, y))).map(|(x, y)| d.pick(x, y)).collect();
+        assert!(pixels.iter().all(|p| *p == RED || *p == BLUE), "only the two colours");
+        let blues = |x: i32| (0..4).filter(|y| d.pick(x, *y) == BLUE).count();
+        assert!(blues(0) == 0 && blues(15) == 4 && blues(4) < blues(11));
+    }
+
+    #[test]
+    fn outline_rings_drawn_pixels() {
+        let mut doc = Document::new(5, 5).unwrap();
+        drag(&mut doc, opts(Tool::Pencil), &[(2, 2)]);
+        assert!(doc.outline(BLUE, false).unwrap());
+        assert_eq!(ascii(&doc), ".....\n..#..\n.###.\n..#..\n.....\n");
+        assert_eq!(doc.pick(2, 1), BLUE);
+        doc.undo();
+        doc.outline(BLUE, true).unwrap();
+        assert_eq!(ascii(&doc), ".....\n.###.\n.###.\n.###.\n.....\n");
     }
 
     /// Layer 0 as a grid of '#' (any alpha) and '.'.

@@ -4,7 +4,7 @@ import { type Color, pack } from "./color";
 import type { DocState } from "./engine";
 import type { Palette } from "./palettes";
 
-export const TOOLS = ["move", "select", "lasso", "wand", "pencil", "eraser", "fill", "dither", "line", "rect", "ellipse", "text", "picker"] as const;
+export const TOOLS = ["move", "select", "lasso", "wand", "pencil", "eraser", "fill", "dither", "shade", "gradient", "line", "rect", "ellipse", "text", "picker"] as const;
 export const TEXT_FONTS = ["sans-serif", "serif", "monospace"] as const;
 /** Tools that change the selection instead of the pixels. */
 export const isSelectTool = (tool: ToolId): tool is "select" | "lasso" | "wand" => tool === "select" || tool === "lasso" || tool === "wand";
@@ -24,6 +24,8 @@ export const TOOL_KEYS: Record<ToolId, string> = {
   lasso: "Q",
   wand: "W",
   dither: "D",
+  shade: "S",
+  gradient: "J",
   text: "T",
 };
 
@@ -39,6 +41,12 @@ interface PixelState {
   pixelPerfect: boolean;
   mirrorX: boolean;
   mirrorY: boolean;
+  /** Paint only over what is drawn, keeping its transparency. */
+  alphaLock: boolean;
+  /** Gradients as a two-colour ordered dither instead of a blend. */
+  gradientDither: boolean;
+  /** Outlines also fill the diagonal gaps. */
+  outlineCorners: boolean;
   grid: boolean;
   paletteId: string;
 
@@ -82,6 +90,9 @@ export const usePixel = create<PixelState>()(
       pixelPerfect: true,
       mirrorX: false,
       mirrorY: false,
+      alphaLock: false,
+      gradientDither: true,
+      outlineCorners: false,
       grid: true,
       paletteId: "mc-gui",
 
@@ -115,6 +126,9 @@ export const usePixel = create<PixelState>()(
         pixelPerfect: s.pixelPerfect,
         mirrorX: s.mirrorX,
         mirrorY: s.mirrorY,
+        alphaLock: s.alphaLock,
+        gradientDither: s.gradientDither,
+        outlineCorners: s.outlineCorners,
         grid: s.grid,
         paletteId: s.paletteId,
         textFont: s.textFont,

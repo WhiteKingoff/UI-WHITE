@@ -284,16 +284,7 @@ mod tests {
 
     fn sample() -> Document {
         let mut doc = Document::new(4, 3).unwrap();
-        let o = StrokeOpts {
-            tool: Tool::Pencil,
-            color: [10, 200, 30, 255],
-            size: 1,
-            round: false,
-            filled: false,
-            pixel_perfect: false,
-            mirror_x: false,
-            mirror_y: false,
-        };
+        let o = StrokeOpts::new(Tool::Pencil, [10, 200, 30, 255]);
         doc.stroke_begin(o, 0, 0).unwrap();
         doc.stroke_move(3, 2);
         doc.stroke_end();

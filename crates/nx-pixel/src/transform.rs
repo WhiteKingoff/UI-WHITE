@@ -71,6 +71,62 @@ impl Document {
         Ok(self.commit(layer, before))
     }
 
+    /// What a copy takes: the selected pixels of the active layer (or all of
+    /// it), cut to their bounds. None when there is nothing to take.
+    pub fn copy_selected(&self) -> Option<(Rect, Vec<u8>)> {
+        let rect = self.transform_bounds();
+        if rect.is_empty() {
+            return None;
+        }
+        let w = self.width as i32;
+        let mut out = crate::copy_rect(&self.layers[self.active].pixels, self.width, rect);
+        if let Some(mask) = &self.selection {
+            for y in 0..rect.h {
+                for x in 0..rect.w {
+                    if mask[((rect.y + y) * w + rect.x + x) as usize] == 0 {
+                        let i = ((y * rect.w + x) * 4) as usize;
+                        out[i..i + 4].fill(0);
+                    }
+                }
+            }
+        }
+        // A selection over empty pixels has nothing to give.
+        out.chunks_exact(4).any(|p| p[3] != 0).then_some((rect, out))
+    }
+
+    /// Puts a `w`×`h` RGBA image on a new layer above the active one with its
+    /// top-left at (x, y), and selects what was pasted so the move tool carries
+    /// it. Returns false when none of it lands on the canvas.
+    pub fn paste_layer(&mut self, x: i32, y: i32, w: u32, h: u32, rgba: &[u8]) -> Result<bool, PixelError> {
+        self.stroke_cancel();
+        if rgba.len() != (w as usize) * (h as usize) * 4 {
+            return Err(PixelError::BadSize);
+        }
+        let dw = self.width as i32;
+        let area = Rect::new(x, y, w as i32, h as i32).intersect(self.bounds());
+        let mut pixels = vec![0u8; (self.width * self.height * 4) as usize];
+        let mut mask = vec![0u8; (self.width * self.height) as usize];
+        for dy in area.y..area.y + area.h {
+            for dx in area.x..area.x + area.w {
+                let s = (((dy - y) * w as i32 + (dx - x)) * 4) as usize;
+                if rgba[s + 3] == 0 {
+                    continue;
+                }
+                let d = (dy * dw + dx) as usize;
+                pixels[d * 4..d * 4 + 4].copy_from_slice(&rgba[s..s + 4]);
+                mask[d] = 1;
+            }
+        }
+        if !mask.contains(&1) {
+            return Ok(false);
+        }
+        let name = format!("Paste {}", self.next_id);
+        self.add_layer_with(name, pixels)?;
+        self.selection = Some(mask);
+        self.selection_rev = self.selection_rev.wrapping_add(1);
+        Ok(true)
+    }
+
     /// What a transform would act on: the bounds of the selection, or of
     /// everything drawn on the active layer when nothing is selected.
     pub fn transform_bounds(&self) -> Rect {
@@ -167,6 +223,37 @@ impl Document {
         }
         let (sw, sh, dw, dh) = (src.w as i64, src.h as i64, dst.w as i64, dst.h as i64);
         self.remap(dst, |u, v| ((u as i64 * sw / dw) as i32, (v as i64 * sh / dh) as i32))
+    }
+}
+
+#[cfg(test)]
+mod paste_tests {
+    use crate::{Document, StrokeOpts, Tool, Rect, SelectMode};
+
+    #[test]
+    fn copy_and_paste_as_a_selected_layer() {
+        let mut doc = Document::new(4, 4).unwrap();
+        doc.stroke_begin(StrokeOpts { size: 2, ..StrokeOpts::new(Tool::Pencil, [9, 9, 9, 255]) }, 1, 1).unwrap();
+        doc.stroke_end();
+        doc.select_rect(Rect::new(0, 0, 1, 4), SelectMode::Replace);
+        let (rect, px) = doc.copy_selected().unwrap();
+        assert_eq!(rect, Rect::new(0, 0, 1, 4));
+        assert_eq!(px.chunks(4).filter(|p| p[3] != 0).count(), 2);
+        doc.select_none();
+        let (rect, px) = doc.copy_selected().unwrap();
+        assert_eq!(rect, Rect::new(0, 0, 2, 2));
+        assert!(doc.paste_layer(2, 2, 2, 2, &px).unwrap());
+        assert_eq!(doc.layers().len(), 2);
+        assert_eq!(doc.active(), 1);
+        assert_eq!(doc.selection().unwrap().iter().filter(|m| **m == 1).count(), 4);
+        assert_eq!(doc.pick(3, 3), [9, 9, 9, 255]);
+        assert!(!doc.paste_layer(10, 10, 2, 2, &px).unwrap(), "off the canvas");
+        doc.select_rect(Rect::new(3, 0, 1, 1), SelectMode::Replace);
+        doc.set_active(0).unwrap();
+        assert!(doc.copy_selected().is_none(), "nothing drawn there");
+        doc.select_none();
+        doc.undo();
+        assert_eq!(doc.layers().len(), 1);
     }
 }
 
