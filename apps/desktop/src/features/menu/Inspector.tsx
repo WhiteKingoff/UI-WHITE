@@ -1,9 +1,11 @@
-import { Plus, Trash2 } from "lucide-react";
+import { ChevronDown, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { ItemIcon, useHasIcon } from "@/features/assets/ItemIcon";
+import { ItemPicker } from "@/features/assets/ItemPicker";
 import { IconButton, PanelTitle } from "@/features/pixel/controls";
 import { cn } from "@/lib/utils";
 import { ItemTooltip } from "./mctext";
@@ -161,6 +163,8 @@ export function ItemInspector({
 }) {
   const { t } = useTranslation();
   const [click, setClick] = useState<Click>("left");
+  const [picking, setPicking] = useState(false);
+  const hasIcon = useHasIcon(item.material);
   const isHead = item.material.replace(/^minecraft:/, "") === "player_head";
 
   return (
@@ -177,8 +181,23 @@ export function ItemInspector({
       <div className="grid gap-3 p-3">
         <ItemTooltip name={item.name} lore={item.lore} fallbackName={item.material.replace(/^minecraft:/, "")} />
 
-        <div className="grid grid-cols-[minmax(0,1fr)_4.5rem] gap-2">
+        <div className="grid grid-cols-[minmax(0,1fr)_3.25rem] gap-2">
           <Field label={t("menu.material")}>
+            <div className="flex gap-1">
+              <button
+                type="button"
+                title={t("assets.pick")}
+                aria-label={t("assets.pick")}
+                aria-expanded={picking}
+                onClick={() => setPicking((v) => !v)}
+                className={cn(
+                  "grid h-8 w-10 shrink-0 grid-cols-[auto_auto] place-items-center rounded-md border px-0.5 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring",
+                  picking && "bg-muted",
+                )}
+              >
+                {hasIcon ? <ItemIcon material={item.material} size={24} /> : <span className="size-4 rounded-sm bg-muted-foreground/40" />}
+                <ChevronDown className={cn("size-3 text-muted-foreground transition-transform", picking && "rotate-180")} />
+              </button>
             <Input
               className="font-mono text-xs"
               list="nx-materials"
@@ -187,6 +206,7 @@ export function ItemInspector({
               aria-invalid={!/^(minecraft:)?[a-z0-9_]+$/.test(item.material)}
               onChange={(e) => onChange({ material: e.target.value.trim().toLowerCase() })}
             />
+            </div>
           </Field>
           <Field label={t("menu.amount")}>
             <Input
@@ -197,6 +217,15 @@ export function ItemInspector({
             />
           </Field>
         </div>
+        {picking && (
+          <ItemPicker
+            value={item.material}
+            onPick={(material) => {
+              onChange({ material });
+              setPicking(false);
+            }}
+          />
+        )}
         <datalist id="nx-materials">
           {COMMON_MATERIALS.map((id) => (
             <option key={id} value={id} />

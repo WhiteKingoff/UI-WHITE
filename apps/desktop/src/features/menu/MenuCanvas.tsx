@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { ItemIcon, useHasIcon } from "@/features/assets/ItemIcon";
+import { shortId } from "@/features/assets/mc";
 import { cn } from "@/lib/utils";
 import { stripLegacy } from "./mctext";
 import { COLUMNS, type Item, itemAt, type Menu } from "./model";
@@ -14,14 +16,32 @@ function hue(text: string) {
   return h % 360;
 }
 
-const shortId = (material: string) => material.replace(/^minecraft:/, "");
+/** Stack size the way the game draws it: white with a dark shadow, bottom right. */
+function Amount({ amount }: { amount: number }) {
+  if (amount <= 1) return null;
+  return (
+    <span className="absolute right-0 bottom-[-3px] font-mono text-[21px] leading-none font-bold text-white" style={{ textShadow: "3px 3px 0 #3f3f3f" }}>
+      {amount}
+    </span>
+  );
+}
 
 /**
- * Stand-in for the real item icon (those need the game's own assets, loaded in a later step):
- * a tile coloured by material with its initials.
+ * The game's icon when Minecraft's assets are loaded; otherwise a tile coloured
+ * by material with its initials.
  */
 function ItemTile({ item }: { item: Item }) {
   const id = item.head ? "player_head" : shortId(item.material);
+  const hasIcon = useHasIcon(id);
+  if (hasIcon) {
+    return (
+      <span className="absolute inset-0">
+        <ItemIcon material={id} size={px(16)} className="absolute inset-0" />
+        {item.glow && <span className="absolute inset-0 bg-fuchsia-400/25 mix-blend-screen ring-2 ring-fuchsia-400/70 ring-inset" />}
+        <Amount amount={item.amount} />
+      </span>
+    );
+  }
   const initials = id.split("_").map((w) => w[0]).join("").slice(0, 3).toUpperCase();
   return (
     <span

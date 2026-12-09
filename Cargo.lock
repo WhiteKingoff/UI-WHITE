@@ -1963,6 +1963,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "nx-mcassets"
+version = "0.1.0"
+dependencies = [
+ "miniz_oxide 0.8.9",
+ "nx-pixel",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "nx-pack"
 version = "0.1.0"
 dependencies = [
@@ -1998,6 +2009,7 @@ version = "0.1.0"
 dependencies = [
  "nx-export",
  "nx-ir",
+ "nx-mcassets",
  "nx-pack",
  "nx-pixel",
  "serde",

@@ -12,6 +12,7 @@ import { DELIVERIES, type Delivery, EngineError, EXPORT_TARGET, type ExportResul
 import { api, errorText, type ProjectInfo } from "@/lib/ipc";
 import { slugify } from "@/lib/targets";
 import { cn } from "@/lib/utils";
+import { restoreMcAssets } from "@/features/assets/mc";
 import { ExportDialog } from "./ExportDialog";
 import { ItemInspector, MenuSettings } from "./Inspector";
 import { MenuCanvas } from "./MenuCanvas";
@@ -90,6 +91,7 @@ export function MenuEditor({ project }: { project: ProjectInfo }) {
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [background, setBackground] = useState<string | null>(null);
   const [exported, setExported] = useState<ExportResult | null>(null);
+  useEffect(() => void restoreMcAssets(), []);
   // Start from the pack plugin chosen for the project, if any.
   const [delivery, setDelivery] = useState<Delivery>(() => DELIVERIES.find((d) => project.manifest.targets.includes(d)) ?? "vanilla");
 

@@ -421,3 +421,30 @@ pub unsafe extern "C" fn nx_export(target: i32, ptr: *const u8, len: usize) -> i
     });
     0
 }
+
+// ---- Minecraft assets -------------------------------------------------------
+
+const ERR_NOT_A_JAR: i32 = 110;
+const ERR_NO_ITEMS: i32 = 111;
+
+/// Reads a Minecraft client jar and renders every item's inventory icon.
+///
+/// Result buffer: `{"version":"1.21.8","icon":48,"columns":32,"items":[{id,name,block,approx}]}`.
+/// Blob buffer: one PNG with all icons, item `i` at column `i % columns`, row `i / columns`.
+///
+/// # Safety
+/// See [`input`].
+#[no_mangle]
+pub unsafe extern "C" fn nx_mc_atlas(ptr: *const u8, len: usize, icon: u32) -> i32 {
+    match nx_mcassets::build(input(ptr, len), icon) {
+        Ok(atlas) => STATE.with(|s| {
+            let s = &mut *s.borrow_mut();
+            s.blob = atlas.png();
+            s.result = serde_json::to_vec(&atlas).unwrap_or_default();
+            0
+        }),
+        Err(nx_mcassets::Error::NotAJar) => ERR_NOT_A_JAR,
+        Err(nx_mcassets::Error::NoItems) => ERR_NO_ITEMS,
+        Err(nx_mcassets::Error::BadSize) => ERR_BAD_ARG,
+    }
+}

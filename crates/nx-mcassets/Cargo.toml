@@ -1,0 +1,13 @@
+[package]
+name = "nx-mcassets"
+description = "Reads a Minecraft client jar: item list, names, and item/block icons rendered from the game's own models"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+nx-pixel = { path = "../nx-pixel" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+miniz_oxide = "0.8"

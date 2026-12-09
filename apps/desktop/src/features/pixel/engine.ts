@@ -44,6 +44,7 @@ interface Wasm {
   nx_layer_set_name(id: number, index: number, ptr: number, len: number): number;
   nx_layer_import_png(id: number, namePtr: number, nameLen: number, ptr: number, len: number): number;
   nx_export(target: number, ptr: number, len: number): number;
+  nx_mc_atlas(ptr: number, len: number, icon: number): number;
 }
 
 let wasm: Wasm | null = null;
@@ -72,6 +73,8 @@ const ERROR_KEYS: Record<number, string> = {
   7: "nothingBelow",
   8: "png",
   9: "format",
+  110: "notAJar",
+  111: "noItems",
 };
 
 /** `key` maps to an i18n message under `pixel.errors`. */
@@ -321,4 +324,30 @@ export function exportMenus(
   } finally {
     for (const d of docs) d.doc.free();
   }
+}
+
+export interface McItem {
+  /** Without the `minecraft:` prefix. */
+  id: string;
+  /** English name from the game's language file. */
+  name: string;
+  block: boolean;
+  /** The icon is a stand-in for a model the game draws in code. */
+  approx: boolean;
+}
+
+export interface McAtlas {
+  version: string;
+  icon: number;
+  columns: number;
+  /** In sheet order: item `i` is at column `i % columns`, row `i / columns`. */
+  items: McItem[];
+  png: Uint8Array;
+}
+
+/** Reads a Minecraft client jar and renders every item's inventory icon into one PNG sheet. */
+export function buildMcAtlas(jar: Uint8Array, icon: number): McAtlas {
+  check(withBytes(jar, (p, n) => w().nx_mc_atlas(p, n, icon)));
+  const atlas = JSON.parse(decoder.decode(takeResult())) as Omit<McAtlas, "png">;
+  return { ...atlas, png: new Uint8Array(w().memory.buffer, w().nx_blob_ptr(), w().nx_blob_len()).slice() };
 }
