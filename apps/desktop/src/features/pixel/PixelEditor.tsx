@@ -9,6 +9,8 @@ import { api, errorText, type FileEntry, type ProjectInfo } from "@/lib/ipc";
 import { CanvasView } from "./CanvasView";
 import { IconButton } from "./controls";
 import { SelectionOverlay } from "./SelectionOverlay";
+import { TagDialog } from "./TagDialog";
+import type { TagArt } from "./tag";
 import { TextOverlay } from "./TextOverlay";
 import { toHex } from "./color";
 import { ColorPanel } from "./ColorPanel";
@@ -69,6 +71,7 @@ export function PixelEditor({ project, kind }: { project: ProjectInfo; kind: Spr
   const [editor, setEditor] = useState<Editor | null>(null);
   const [loading, setLoading] = useState(true);
   const [newOpen, setNewOpen] = useState(false);
+  const [tagOpen, setTagOpen] = useState(false);
   const editorRef = useRef<Editor | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const importAs = useRef<"sprite" | "layer">("sprite");
@@ -149,6 +152,18 @@ export function PixelEditor({ project, kind }: { project: ProjectInfo; kind: Spr
     try {
       await replace(new Editor(project.path, dir, name, PixelDoc.create(width, height), report, true));
       setNewOpen(false);
+    } catch (e) {
+      fail(e);
+    }
+  };
+
+  /** A generated tag becomes a sprite of its own, ready to be touched up by hand. */
+  const createTag = async (name: string, art: TagArt) => {
+    try {
+      const doc = PixelDoc.create(art.w, art.h);
+      doc.paste(0, 0, art.w, art.h, art.rgba);
+      await replace(new Editor(project.path, dir, name, doc, report, true));
+      setTagOpen(false);
     } catch (e) {
       fail(e);
     }
@@ -273,6 +288,7 @@ export function PixelEditor({ project, kind }: { project: ProjectInfo; kind: Spr
           current={editor?.name ?? null}
           onOpen={(name) => void open(name)}
           onNew={() => setNewOpen(true)}
+          onTag={() => setTagOpen(true)}
           onImport={() => pickPng("sprite")}
           onDelete={(name) => void remove(name)}
         />
@@ -330,6 +346,7 @@ export function PixelEditor({ project, kind }: { project: ProjectInfo; kind: Spr
         </aside>
       </div>
 
+      <TagDialog open={tagOpen} taken={taken} onOpenChange={setTagOpen} onCreate={(name, art) => void createTag(name, art)} />
       <NewSpriteDialog kind={kind} open={newOpen} taken={taken} onOpenChange={setNewOpen} onCreate={(n, w, h) => void create(n, w, h)} />
       <input
         ref={fileInput}
