@@ -77,6 +77,7 @@ interface Wasm {
   nx_library_unpack(ptr: number, len: number): number;
   nx_hud_export(target: number, ptr: number, len: number): number;
   nx_zip(ptr: number, len: number): number;
+  nx_dialog_export(ptr: number, len: number): number;
   nx_mc_atlas(ptr: number, len: number, icon: number): number;
   nx_font_load(ptr: number, len: number): number;
   nx_font_clear(): void;
@@ -615,6 +616,20 @@ export function exportHuds(plugin: HudPlugin, namespace: string, huds: unknown[]
     return { path, bytes: part };
   });
   return { ...out, assets };
+}
+
+export interface DialogExportResult {
+  /** Paths inside the data pack. */
+  files: { path: string; content: string }[];
+  warnings: ExportWarning[];
+  /** The command that opens each dialog, by id. */
+  commands: Record<string, string>;
+}
+
+/** Dialogs (as stored in `dialogs/<id>.json`) as a vanilla data pack. */
+export function exportDialogs(namespace: string, mcVersion: string, dialogs: unknown[]): DialogExportResult {
+  check(withBytes(encoder.encode(JSON.stringify({ namespace, mcVersion, dialogs })), (p, n) => w().nx_dialog_export(p, n)));
+  return JSON.parse(decoder.decode(takeResult())) as DialogExportResult;
 }
 
 /** A ZIP archive of the files. */

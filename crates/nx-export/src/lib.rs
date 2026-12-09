@@ -5,6 +5,7 @@
 
 pub mod commandpanels;
 pub mod deluxemenus;
+pub mod dialog;
 pub mod hud;
 mod yaml;
 

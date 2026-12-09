@@ -533,6 +533,27 @@ pub unsafe extern "C" fn nx_hud_export(target: i32, ptr: *const u8, len: usize) 
     0
 }
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DialogInput {
+    namespace: String,
+    mc_version: String,
+    dialogs: Vec<nx_ir::dialog::Dialog>,
+}
+
+/// Dialogs as a data pack. Input: `{"namespace","mcVersion","dialogs":[…]}`.
+/// Result buffer: `{"files":[{path,content}],"warnings":[…],"commands":{id: command}}`.
+///
+/// # Safety
+/// See [`input`].
+#[no_mangle]
+pub unsafe extern "C" fn nx_dialog_export(ptr: *const u8, len: usize) -> i32 {
+    let Ok(head) = serde_json::from_slice::<DialogInput>(input(ptr, len)) else { return ERR_BAD_JSON };
+    let out = nx_export::dialog::export(&head.namespace, &head.mc_version, &head.dialogs);
+    STATE.with(|st| st.borrow_mut().result = serde_json::to_vec(&out).unwrap_or_default());
+    0
+}
+
 /// A ZIP of the given files. Input: framed `[[path,len]]` + their bytes. Blob buffer: the archive.
 ///
 /// # Safety

@@ -5,6 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
+pub mod dialog;
 pub mod hud;
 
 pub const SCHEMA_VERSION: u32 = 1;

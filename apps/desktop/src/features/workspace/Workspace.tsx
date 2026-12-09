@@ -6,6 +6,7 @@ import { Logo } from "@/app/Logo";
 import { Preferences } from "@/app/Preferences";
 import { MODES, useApp } from "@/app/store";
 import { Button } from "@/components/ui/button";
+import { DialogEditor } from "@/features/dialog/DialogEditor";
 import { HudEditor } from "@/features/hud/HudEditor";
 import { LibraryDialog } from "@/features/library/Library";
 import { LibraryShelf } from "@/features/library/Shelf";
@@ -98,8 +99,10 @@ export function Workspace({ project }: { project: ProjectInfo }) {
       ) : mode === "menus" || mode === "flows" ? (
         // One editor for both modes, so the open menu and the selected slot survive the switch.
         <MenuEditor key={`${project.path}|${revision}`} project={project} view={mode === "flows" ? "flow" : "design"} />
-      ) : (
+      ) : mode === "hud" ? (
         <HudEditor key={`${project.path}|${revision}`} project={project} />
+      ) : (
+        <DialogEditor key={`${project.path}|${revision}`} project={project} />
       )}
       <LibraryShelf />
       </div>

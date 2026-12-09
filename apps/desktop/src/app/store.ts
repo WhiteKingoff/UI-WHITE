@@ -5,7 +5,7 @@ import type { ProjectInfo } from "@/lib/ipc";
 export type Theme = "dark" | "light" | "system";
 export type Locale = "ru" | "en";
 
-export const MODES = ["textures", "icons", "menus", "flows", "hud"] as const;
+export const MODES = ["textures", "icons", "menus", "flows", "hud", "dialogs"] as const;
 export type Mode = (typeof MODES)[number];
 
 interface AppState {
