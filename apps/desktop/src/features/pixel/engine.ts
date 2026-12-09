@@ -378,7 +378,7 @@ export interface ExportProject {
 }
 
 /** Who delivers background textures to players: a standalone pack or a pack plugin. */
-export const DELIVERIES = ["vanilla", "nexo", "oraxen", "itemsadder"] as const;
+export const DELIVERIES = ["vanilla", "craftengine", "nexo", "oraxen", "itemsadder"] as const;
 export type Delivery = (typeof DELIVERIES)[number];
 
 /** Target codes of `nx_export`. */

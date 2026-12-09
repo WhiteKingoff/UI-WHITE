@@ -16,6 +16,7 @@
 //! The glyphs can be delivered in several ways ([`Delivery`]): as a standalone
 //! resource pack, or as glyph definitions for a plugin that builds the pack itself.
 
+mod craftengine;
 mod plugins;
 mod vanilla;
 
@@ -57,6 +58,9 @@ pub enum Delivery {
     /// Font images for ItemsAdder; titles use its PlaceholderAPI placeholders.
     #[serde(rename = "itemsadder")]
     ItemsAdder,
+    /// A CraftEngine resource folder; titles use its `<shift>` and `<image>` tags.
+    #[serde(rename = "craftengine")]
+    CraftEngine,
 }
 
 /// A flattened texture, straight RGBA8.
@@ -242,12 +246,13 @@ pub fn build(delivery: Delivery, settings: &PackSettings, menus: &[Menu], textur
         Delivery::Nexo => plugins::nexo(settings, &glyphs, &signs, &mut pack),
         Delivery::Oraxen => plugins::oraxen(settings, &glyphs, &signs, &mut pack),
         Delivery::ItemsAdder => plugins::itemsadder(settings, &glyphs, &signs, &mut pack),
+        Delivery::CraftEngine => craftengine::render(settings, &glyphs, &signs, &mut pack),
     };
     if prefix.is_empty() {
         return pack;
     }
-    if delivery != Delivery::Vanilla && glyphs.iter().any(|g| g.covers_label) {
-        // Only a standalone pack blanks the label out; the plugins build their own pack.
+    if !matches!(delivery, Delivery::Vanilla | Delivery::CraftEngine) && glyphs.iter().any(|g| g.covers_label) {
+        // Only the standalone pack and CraftEngine's language files blank the label out.
         pack.warnings.push(Warning { code: "inventoryLabelOverArt", menu: String::new(), item: None, detail: String::new() });
     }
     for menu in menus {
@@ -278,7 +283,7 @@ pub(crate) mod tests {
 
     #[test]
     fn no_backgrounds_means_no_pack() {
-        for delivery in [Delivery::Vanilla, Delivery::Nexo, Delivery::Oraxen, Delivery::ItemsAdder] {
+        for delivery in [Delivery::Vanilla, Delivery::Nexo, Delivery::Oraxen, Delivery::ItemsAdder, Delivery::CraftEngine] {
             let pack = build(delivery, &settings(), &[menu("a", None)], &[], &[]);
             assert!(pack.files.is_empty() && pack.titles.is_empty() && pack.warnings.is_empty());
             assert!(pack.zip().is_none());

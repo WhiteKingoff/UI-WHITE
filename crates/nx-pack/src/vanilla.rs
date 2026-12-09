@@ -5,7 +5,7 @@ use crate::{Glyph, Pack, PackSettings, Sign, GLYPH_ASCENT, TITLE_X};
 use nx_ir::Warning;
 
 /// Languages whose "Inventory" label the pack blanks out when a background covers it.
-const LABEL_LANGUAGES: [&str; 12] = ["en_us", "en_gb", "ru_ru", "uk_ua", "be_by", "kk_kz", "de_de", "fr_fr", "es_es", "pl_pl", "pt_br", "zh_cn"];
+pub(crate) const LABEL_LANGUAGES: [&str; 12] = ["en_us", "en_gb", "ru_ru", "uk_ua", "be_by", "kk_kz", "de_de", "fr_fr", "es_es", "pl_pl", "pt_br", "zh_cn"];
 
 /// End of the Unicode private use area we allocate characters from.
 const LAST_CODEPOINT: u32 = 0xF8FF;

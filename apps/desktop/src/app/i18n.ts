@@ -368,18 +368,20 @@ const ru = {
     copySymbol: "Копировать символ",
     copyTitle: "Копировать title",
     delivery: "Фоны меню доставляет:",
-    deliveries: { vanilla: "Отдельный ресурспак", nexo: "Nexo", oraxen: "Oraxen", itemsadder: "ItemsAdder" },
+    deliveries: { vanilla: "Отдельный ресурспак", craftengine: "CraftEngine", nexo: "Nexo", oraxen: "Oraxen", itemsadder: "ItemsAdder" },
     pack: {
       vanilla: "Ресурспак с фонами меню",
       nexo: "Файлы для Nexo",
       oraxen: "Файлы для Oraxen",
       itemsadder: "Файлы для ItemsAdder",
+      craftengine: "Папка ресурсов для CraftEngine",
     },
     packHint: {
       vanilla: "Подключите его на сервере (server.properties или плагин ресурспаков). Заголовки уже вписаны в файлы меню; для других плагинов их можно скопировать.",
       nexo: "Распакуйте архив в папку сервера и выполните /nexo reload all. Заголовки используют плейсхолдеры %nexo_…% — нужен PlaceholderAPI.",
       oraxen: "Распакуйте архив в папку сервера и выполните /oraxen reload all. Заголовки используют плейсхолдеры %oraxen_…% — нужен PlaceholderAPI.",
       itemsadder: "Распакуйте архив в папку сервера и выполните /iazip. Заголовки используют плейсхолдеры %img_…% — нужен PlaceholderAPI.",
+      craftengine: "Распакуйте архив в папку сервера (появится plugins/CraftEngine/resources/<namespace>) и перезагрузите CraftEngine. Заголовки используют теги <shift:…> и <image:…>: в config.yml CraftEngine должно быть network.intercept-packets.container: true. Символы иконок лежат в обычном шрифте — их можно вставлять как есть, например в префикс LuckPerms.",
     },
     warnings: {
       badMenuId: "недопустимое имя меню «{{detail}}»",
@@ -779,18 +781,20 @@ const en: typeof ru = {
     copySymbol: "Copy symbol",
     copyTitle: "Copy title",
     delivery: "Menu backgrounds are delivered by:",
-    deliveries: { vanilla: "Standalone resource pack", nexo: "Nexo", oraxen: "Oraxen", itemsadder: "ItemsAdder" },
+    deliveries: { vanilla: "Standalone resource pack", craftengine: "CraftEngine", nexo: "Nexo", oraxen: "Oraxen", itemsadder: "ItemsAdder" },
     pack: {
       vanilla: "Resource pack with menu backgrounds",
       nexo: "Files for Nexo",
       oraxen: "Files for Oraxen",
       itemsadder: "Files for ItemsAdder",
+      craftengine: "Resource folder for CraftEngine",
     },
     packHint: {
       vanilla: "Serve it from your server (server.properties or a resource pack plugin). Titles are already written into the menu files; copy them for other plugins.",
       nexo: "Unzip into the server folder and run /nexo reload all. Titles use %nexo_…% placeholders, so PlaceholderAPI is required.",
       oraxen: "Unzip into the server folder and run /oraxen reload all. Titles use %oraxen_…% placeholders, so PlaceholderAPI is required.",
       itemsadder: "Unzip into the server folder and run /iazip. Titles use %img_…% placeholders, so PlaceholderAPI is required.",
+      craftengine: "Unzip into the server folder (it adds plugins/CraftEngine/resources/<namespace>) and reload CraftEngine. Titles use the <shift:…> and <image:…> tags, so CraftEngine's config.yml needs network.intercept-packets.container: true. Icon symbols live in the default font and can be pasted as they are, for example into a LuckPerms prefix.",
     },
     warnings: {
       badMenuId: 'invalid menu name "{{detail}}"',

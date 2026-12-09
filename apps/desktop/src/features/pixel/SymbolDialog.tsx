@@ -120,7 +120,8 @@ export function SymbolDialog({ project, sprite, onClose }: { project: ProjectInf
                 </li>
               ))}
             </ul>
-            {delivery === "vanilla" && <p className="text-xs text-muted-foreground">{t("pixel.symbol.rawHint")}</p>}
+            {/* Both put the symbol in the default font, so the raw character is what gets typed. */}
+            {(delivery === "vanilla" || delivery === "craftengine") && <p className="text-xs text-muted-foreground">{t("pixel.symbol.rawHint")}</p>}
           </>
         )}
 
