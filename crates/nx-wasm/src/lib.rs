@@ -17,6 +17,8 @@ use std::cell::RefCell;
 struct State {
     docs: Vec<Option<Document>>,
     result: Vec<u8>,
+    /// Second output channel for binary results that accompany a JSON result.
+    blob: Vec<u8>,
     dirty: [i32; 4],
 }
 
@@ -45,7 +47,7 @@ fn code(e: &PixelError) -> i32 {
 fn with_doc<T>(id: i32, default: T, f: impl FnOnce(&mut Document, &mut State2) -> T) -> T {
     STATE.with(|s| {
         let s = &mut *s.borrow_mut();
-        let State { docs, result, dirty } = s;
+        let State { docs, result, dirty, .. } = s;
         match docs.get_mut(id as usize).and_then(|d| d.as_mut()) {
             Some(doc) if id >= 0 => f(doc, &mut State2 { result, dirty }),
             _ => default,
@@ -122,6 +124,16 @@ pub extern "C" fn nx_result_ptr() -> *const u8 {
 #[no_mangle]
 pub extern "C" fn nx_result_len() -> usize {
     STATE.with(|s| s.borrow().result.len())
+}
+
+#[no_mangle]
+pub extern "C" fn nx_blob_ptr() -> *const u8 {
+    STATE.with(|s| s.borrow().blob.as_ptr())
+}
+
+#[no_mangle]
+pub extern "C" fn nx_blob_len() -> usize {
+    STATE.with(|s| s.borrow().blob.len())
 }
 
 // ---- documents ------------------------------------------------------------
@@ -346,21 +358,63 @@ pub unsafe extern "C" fn nx_layer_import_png(
 
 // ---- export ---------------------------------------------------------------
 
-/// Exports menus for a target plugin. Input: a JSON array of menus (nx-ir).
-/// Result buffer: `{"files":[{"path","content"}],"warnings":[…]}`.
+#[derive(serde::Deserialize)]
+struct ExportInput {
+    project: nx_pack::PackSettings,
+    menus: Vec<nx_ir::Menu>,
+    /// Background textures as handles of open documents.
+    #[serde(default)]
+    textures: Vec<TextureRef>,
+}
+
+#[derive(serde::Deserialize)]
+struct TextureRef {
+    name: String,
+    doc: i32,
+}
+
+#[derive(serde::Serialize)]
+struct ExportOutput<'a> {
+    #[serde(flatten)]
+    export: &'a nx_export::Export,
+    /// Whether a resource pack zip is waiting in the blob buffer.
+    pack: bool,
+}
+
+/// Exports every menu for a target plugin and builds the resource pack.
+///
+/// Input: `{"project":{name,namespace,mcVersion,codepointStart},"menus":[…],"textures":[{name,doc}]}`.
+/// Result buffer: `{"files":[{path,content}],"warnings":[…],"titles":{…},"pack":bool}`.
+/// Blob buffer: the resource pack zip when `pack` is true.
 /// Targets: 0 = DeluxeMenus.
 ///
 /// # Safety
 /// See [`input`].
 #[no_mangle]
 pub unsafe extern "C" fn nx_export(target: i32, ptr: *const u8, len: usize) -> i32 {
-    let Ok(menus) = serde_json::from_slice::<Vec<nx_ir::Menu>>(input(ptr, len)) else {
+    let Ok(input) = serde_json::from_slice::<ExportInput>(input(ptr, len)) else {
         return ERR_BAD_JSON;
     };
-    let export = match target {
-        0 => nx_export::deluxemenus::export(&menus),
+    let target = match target {
+        0 => nx_export::Target::DeluxeMenus,
         _ => return ERR_BAD_ARG,
     };
-    STATE.with(|s| s.borrow_mut().result = serde_json::to_vec(&export).unwrap_or_default());
+    STATE.with(|s| {
+        let s = &mut *s.borrow_mut();
+        // Flatten each referenced document once; unknown handles just leave the texture missing.
+        let images: Vec<(&str, u32, u32, Vec<u8>)> = input
+            .textures
+            .iter()
+            .filter_map(|t| {
+                let doc = s.docs.get(usize::try_from(t.doc).ok()?)?.as_ref()?;
+                Some((t.name.as_str(), doc.width(), doc.height(), doc.render()))
+            })
+            .collect();
+        let textures: Vec<nx_pack::Texture> =
+            images.iter().map(|(name, width, height, rgba)| nx_pack::Texture { name, width: *width, height: *height, rgba }).collect();
+        let mut export = nx_export::export(target, &input.project, &input.menus, &textures);
+        s.blob = export.pack.take().unwrap_or_default();
+        s.result = serde_json::to_vec(&ExportOutput { export: &export, pack: !s.blob.is_empty() }).unwrap_or_default();
+    });
     0
 }

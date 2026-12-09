@@ -263,7 +263,25 @@ export function MenuEditor({ project }: { project: ProjectInfo }) {
       await flush();
       await loadEngine();
       const menus = await Promise.all(ids.map(async (id) => parseMenu(await api.readFile(project.path, menuPath(id)), id)));
-      setExported(exportMenus(EXPORT_TARGET.deluxemenus, menus));
+      const names = [...new Set(menus.map((m) => m.background).filter((n): n is string => !!n))];
+      // A texture that no longer exists is simply not passed; the exporter reports it.
+      const loaded = await Promise.all(
+        names.map((name) =>
+          api.readFile(project.path, `sprites/textures/${name}.nxs`).then(
+            (nxs) => ({ name, nxs }),
+            () => null,
+          ),
+        ),
+      );
+      const { name, namespace, mcVersion, codepointStart } = project.manifest;
+      setExported(
+        exportMenus(
+          EXPORT_TARGET.deluxemenus,
+          { name, namespace, mcVersion, codepointStart },
+          menus,
+          loaded.filter((t) => t !== null),
+        ),
+      );
     } catch (e) {
       fail(e);
     }

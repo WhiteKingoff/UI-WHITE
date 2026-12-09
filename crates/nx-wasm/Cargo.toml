@@ -12,4 +12,6 @@ crate-type = ["cdylib"]
 nx-pixel = { path = "../nx-pixel" }
 nx-ir = { path = "../nx-ir" }
 nx-export = { path = "../nx-export" }
+nx-pack = { path = "../nx-pack" }
+serde.workspace = true
 serde_json.workspace = true

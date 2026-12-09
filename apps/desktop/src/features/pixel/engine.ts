@@ -11,6 +11,8 @@ interface Wasm {
   nx_free(ptr: number, len: number): void;
   nx_result_ptr(): number;
   nx_result_len(): number;
+  nx_blob_ptr(): number;
+  nx_blob_len(): number;
   nx_doc_new(w: number, h: number): number;
   nx_doc_from_png(ptr: number, len: number): number;
   nx_doc_load(ptr: number, len: number): number;
@@ -274,13 +276,42 @@ export interface ExportResult {
   /** Paths are relative to the server folder. */
   files: { path: string; content: string }[];
   warnings: ExportWarning[];
+  /** Ready-to-paste title per menu id, for menus with a background texture. */
+  titles: Record<string, string>;
+  /** Resource pack zip, when any menu needs one. */
+  pack: Uint8Array | null;
+}
+
+/** What the pack builder needs to know about the project. */
+export interface ExportProject {
+  name: string;
+  namespace: string;
+  mcVersion: string;
+  codepointStart: number;
 }
 
 /** Target codes of `nx_export`. */
 export const EXPORT_TARGET = { deluxemenus: 0 } as const;
 
-/** Runs a plugin exporter over menus in the neutral model (crates/nx-ir). */
-export function exportMenus(target: number, menus: unknown[]): ExportResult {
-  check(withBytes(encoder.encode(JSON.stringify(menus)), (p, n) => w().nx_export(target, p, n)));
-  return JSON.parse(decoder.decode(takeResult())) as ExportResult;
+/**
+ * Runs a plugin exporter over menus in the neutral model (crates/nx-ir) and builds
+ * the resource pack for their background textures (given as saved `.nxs` sprites).
+ */
+export function exportMenus(
+  target: number,
+  project: ExportProject,
+  menus: unknown[],
+  textures: { name: string; nxs: Uint8Array }[],
+): ExportResult {
+  const docs: { name: string; doc: PixelDoc }[] = [];
+  try {
+    for (const t of textures) docs.push({ name: t.name, doc: PixelDoc.load(t.nxs) });
+    const input = { project, menus, textures: docs.map((d) => ({ name: d.name, doc: d.doc.id })) };
+    check(withBytes(encoder.encode(JSON.stringify(input)), (p, n) => w().nx_export(target, p, n)));
+    const result = JSON.parse(decoder.decode(takeResult())) as Omit<ExportResult, "pack"> & { pack: boolean };
+    const pack = result.pack ? new Uint8Array(w().memory.buffer, w().nx_blob_ptr(), w().nx_blob_len()).slice() : null;
+    return { ...result, pack };
+  } finally {
+    for (const d of docs) d.doc.free();
+  }
 }

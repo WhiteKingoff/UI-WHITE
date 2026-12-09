@@ -1,4 +1,4 @@
-import { Copy, FolderDown, TriangleAlert } from "lucide-react";
+import { Copy, FolderDown, PackageOpen, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 
 /** Where exported files land inside the project folder. */
 export const EXPORT_DIR = "export/deluxemenus";
+const PACK_FILE = "resourcepack.zip";
 
 export function ExportDialog({ project, result, onClose }: { project: string; result: ExportResult | null; onClose(): void }) {
   const { t } = useTranslation();
@@ -17,11 +18,28 @@ export function ExportDialog({ project, result, onClose }: { project: string; re
   if (!result || result.files.length === 0) return null;
   const file = result.files[Math.min(index, result.files.length - 1)];
 
+  const titles = Object.entries(result.titles);
+  const copy = (text: string) =>
+    navigator.clipboard.writeText(text).then(
+      () => toast.success(t("menu.copied")),
+      (e) => toast.error(errorText(e)),
+    );
+  const downloadPack = async () => {
+    if (!result.pack) return;
+    try {
+      const saved = await api.exportFile(PACK_FILE, result.pack);
+      if (saved) toast.success(t("pixel.exported", { path: saved }));
+    } catch (e) {
+      toast.error(errorText(e));
+    }
+  };
+
   const save = async () => {
     try {
       const encoder = new TextEncoder();
       for (const f of result.files) await api.writeFile(project, `${EXPORT_DIR}/${f.path}`, encoder.encode(f.content));
-      toast.success(t("menu.exportSaved", { count: result.files.length, dir: EXPORT_DIR }));
+      if (result.pack) await api.writeFile(project, `${EXPORT_DIR}/${PACK_FILE}`, result.pack);
+      toast.success(t("menu.exportSaved", { count: result.files.length + (result.pack ? 1 : 0), dir: EXPORT_DIR }));
       onClose();
     } catch (e) {
       toast.error(errorText(e));
@@ -79,17 +97,42 @@ export function ExportDialog({ project, result, onClose }: { project: string; re
           <Button
             variant="outline"
             size="sm"
-            onClick={() =>
-              navigator.clipboard.writeText(file.content).then(
-                () => toast.success(t("menu.copied")),
-                (e) => toast.error(errorText(e)),
-              )
-            }
+            onClick={() => void copy(file.content)}
           >
             <Copy data-icon="inline-start" />
             {t("menu.copy")}
           </Button>
         </div>
+
+        {result.pack && (
+          <div className="grid gap-2 rounded-md border p-3">
+            <div className="flex items-center gap-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium">{t("menu.pack")}</p>
+                <p className="text-xs text-muted-foreground">{t("menu.packHint")}</p>
+              </div>
+              <Button variant="outline" size="sm" onClick={() => void downloadPack()}>
+                <PackageOpen data-icon="inline-start" />
+                {PACK_FILE} · {Math.max(1, Math.round(result.pack.length / 1024))} KiB
+              </Button>
+            </div>
+            <ul className="grid gap-1">
+              {titles.map(([id, title]) => (
+                <li key={id} className="flex items-center gap-2">
+                  <span className="w-32 shrink-0 truncate font-mono text-xs text-muted-foreground">{id}</span>
+                  <code className="min-w-0 flex-1 truncate rounded bg-muted/60 px-1.5 py-0.5 text-xs">
+                    {/* Private-use characters have no visible shape, so show their codes. */}
+                    {[...title].map((ch) => (ch >= "\uE000" && ch <= "\uF8FF" ? `\\u${ch.charCodeAt(0).toString(16).toUpperCase()}` : ch)).join("")}
+                  </code>
+                  <Button variant="ghost" size="sm" onClick={() => void copy(title)}>
+                    <Copy data-icon="inline-start" />
+                    {t("menu.copyTitle")}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>

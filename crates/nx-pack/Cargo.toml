@@ -1,0 +1,11 @@
+[package]
+name = "nx-pack"
+description = "Resource pack builder: menu backgrounds as font glyphs, title strings, pack.mcmeta"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+nx-ir = { path = "../nx-ir" }
+nx-pixel = { path = "../nx-pixel" }
+serde.workspace = true
