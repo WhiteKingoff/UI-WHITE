@@ -130,6 +130,11 @@ export class CanvasRenderer {
     this.resize();
   }
 
+  /** Whether the image on screen has this size. */
+  hasSize(width: number, height: number) {
+    return this.docW === width && this.docH === height;
+  }
+
   /** Uploads the whole image and frames it. Call when a document is opened. */
   setDoc(doc: PixelDoc, width: number, height: number) {
     this.docW = width;

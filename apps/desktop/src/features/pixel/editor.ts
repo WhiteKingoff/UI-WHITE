@@ -82,8 +82,10 @@ export class Editor {
 
   /** Call after any finished change: repaints, refreshes panels, schedules autosave. */
   changed() {
-    this.paint();
     const doc = this.publish();
+    // A resize (or undoing one) needs the whole image uploaded again.
+    if (this.renderer && !this.renderer.hasSize(doc.width, doc.height)) this.renderer.setDoc(this.doc, doc.width, doc.height);
+    else this.paint();
     if (doc.revision !== this.savedRevision) {
       window.clearTimeout(this.timer);
       this.timer = window.setTimeout(() => void this.save(), AUTOSAVE_DELAY_MS);

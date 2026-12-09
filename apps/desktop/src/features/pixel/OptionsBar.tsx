@@ -1,7 +1,9 @@
-import { Circle, Clipboard, Download, FlipHorizontal, FlipHorizontal2, FlipVertical, FlipVertical2, Grid3x3, MessageSquareText, Redo2, RotateCcw, RotateCw, Square, SquareDashed, Undo2 } from "lucide-react";
+import { Circle, Clipboard, Download, FlipHorizontal, FlipHorizontal2, FlipVertical, FlipVertical2, Grid3x3, Maximize2, MessageSquareText, Redo2, RotateCcw, RotateCw, Square, SquareDashed, Undo2 } from "lucide-react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatHotkey } from "@/app/commands";
 import { cn } from "@/lib/utils";
+import { CanvasSizeDialog } from "./CanvasSizeDialog";
 import { alphaOf, withAlpha } from "./color";
 import { IconButton, Track } from "./controls";
 import { useEditor } from "./editor";
@@ -62,6 +64,7 @@ export function OptionsBar({
   const { t } = useTranslation();
   const editor = useEditor();
   const s = usePixel();
+  const [sizeOpen, setSizeOpen] = useState(false);
   const freehand = s.tool === "pencil" || s.tool === "eraser";
   const selecting = isSelectTool(s.tool);
   const box = s.tool === "rect" || s.tool === "ellipse";
@@ -205,6 +208,16 @@ export function OptionsBar({
           </button>
         ))}
       </div>
+      <button
+        type="button"
+        title={t("pixel.resize.hint")}
+        onClick={() => setSizeOpen(true)}
+        className="flex h-7 shrink-0 items-center gap-1.5 rounded-md border bg-card px-2.5 text-xs font-medium whitespace-nowrap outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <Maximize2 className="size-3.5" />
+        {t("pixel.resize.button")}
+      </button>
+      <CanvasSizeDialog open={sizeOpen} onOpenChange={setSizeOpen} />
       {onSymbol && (
         <button
           type="button"

@@ -42,6 +42,8 @@ interface Wasm {
   nx_paste(id: number, x: number, y: number, w: number, h: number, ptr: number, len: number): number;
   nx_turn(id: number, turn: number): number;
   nx_scale_to(id: number, x: number, y: number, w: number, h: number): number;
+  nx_resize_canvas(id: number, w: number, h: number, dx: number, dy: number): number;
+  nx_nine_slice(id: number, w: number, h: number, left: number, top: number, right: number, bottom: number, tile: number): number;
   nx_undo(id: number): number;
   nx_redo(id: number): number;
   nx_layer_add(id: number): number;
@@ -267,6 +269,14 @@ export class PixelDoc {
   /** Stretches the selection to a rectangle, without smoothing. */
   scaleTo(x: number, y: number, width: number, height: number) {
     check(w().nx_scale_to(this.id, x, y, width, height));
+  }
+  /** New canvas size; the old picture is placed at (`dx`, `dy`). */
+  resizeCanvas(width: number, height: number, dx: number, dy: number) {
+    check(w().nx_resize_canvas(this.id, width, height, dx, dy));
+  }
+  /** 9-slice resize: the borders keep their size, the rest is stretched or repeated. */
+  nineSlice(width: number, height: number, border: { left: number; top: number; right: number; bottom: number }, tile: boolean) {
+    check(w().nx_nine_slice(this.id, width, height, border.left, border.top, border.right, border.bottom, tile ? 1 : 0));
   }
   /** One byte per pixel, 1 = selected; `null` when nothing is selected. */
   selection(): Uint8Array | null {

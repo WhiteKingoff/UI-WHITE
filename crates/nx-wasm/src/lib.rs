@@ -10,7 +10,7 @@
 //!   call the function, then read `nx_result_ptr()` / `nx_result_len()`.
 //! - Colours are packed as `r | g << 8 | b << 16 | a << 24`.
 
-use nx_pixel::{Document, PixelError, Rect, SelectMode, StrokeOpts, Tool, Turn};
+use nx_pixel::{Document, Fill, PixelError, Rect, SelectMode, StrokeOpts, Tool, Turn};
 use std::cell::RefCell;
 
 #[derive(Default)]
@@ -624,6 +624,20 @@ pub extern "C" fn nx_turn(id: i32, turn: u32) -> i32 {
 #[no_mangle]
 pub extern "C" fn nx_scale_to(id: i32, x: i32, y: i32, w: i32, h: i32) -> i32 {
     status(id, |doc, _| doc.scale_to(Rect::new(x, y, w, h)).map(|_| ()))
+}
+
+/// New canvas size, the old content placed at (`dx`, `dy`).
+#[no_mangle]
+pub extern "C" fn nx_resize_canvas(id: i32, w: u32, h: u32, dx: i32, dy: i32) -> i32 {
+    status(id, |doc, _| doc.resize_canvas(w, h, dx, dy))
+}
+
+/// 9-slice resize; `tile` repeats the edges and middle instead of stretching them.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn nx_nine_slice(id: i32, w: u32, h: u32, left: u32, top: u32, right: u32, bottom: u32, tile: u32) -> i32 {
+    let fill = if tile != 0 { Fill::Tile } else { Fill::Stretch };
+    status(id, |doc, _| doc.nine_slice(w, h, left, top, right, bottom, fill))
 }
 
 /// Small copy of a layer for the layer list. Result buffer: width, height

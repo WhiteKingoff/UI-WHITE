@@ -77,11 +77,34 @@ export function TagDialog({
               {art ? <TagCanvas art={art} scale={Math.max(2, Math.min(8, Math.floor(430 / art.w)))} /> : <span className="text-sm text-muted-foreground">{t("pixel.tag.empty")}</span>}
             </div>
             {art && (
-              // Roughly a line of chat at GUI scale 2: letters 14 px tall, the tag at 2×.
-              <div className="flex items-center gap-1.5 rounded bg-black/50 px-2 py-1 font-mono text-sm text-white">
+              // Everything at GUI scale 2: letters 14 px tall, the tag at 2×.
+              <div className="grid grid-cols-[3.5rem_minmax(0,1fr)] items-center gap-x-2 gap-y-1.5 font-mono text-sm text-white">
                 <span className="text-[11px] text-white/50">{t("pixel.tag.chat")}</span>
-                <TagCanvas art={art} scale={2} />
-                <span>Steve: gg</span>
+                <div className="flex items-center gap-1.5 rounded bg-black/50 px-2 py-1">
+                  <TagCanvas art={art} scale={2} />
+                  <span>Steve: gg</span>
+                </div>
+                <span className="text-[11px] text-white/50">{t("pixel.tag.tab")}</span>
+                {/* A row of the player list: grey bar, head, name, ping bars. */}
+                <div className="flex w-64 items-center gap-1.5 bg-white/15 px-0.5 py-px">
+                  <span className="size-4 shrink-0 bg-[#6b4a2f] shadow-[inset_0_-6px_0_#c69c6d]" />
+                  <TagCanvas art={art} scale={2} />
+                  <span className="flex-1 truncate">Steve</span>
+                  <span className="flex h-3.5 items-end gap-px pr-0.5">
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <span key={n} className="w-0.5 bg-[#3f3]" style={{ height: n * 2 + 4 }} />
+                    ))}
+                  </span>
+                </div>
+                <span className="text-[11px] text-white/50">{t("pixel.tag.head")}</span>
+                {/* The name tag over a player: a dark box above the head. */}
+                <div className="flex w-fit flex-col items-center gap-1 pl-6">
+                  <div className="flex items-center gap-1.5 bg-black/40 px-1 py-px">
+                    <TagCanvas art={art} scale={2} />
+                    <span>Steve</span>
+                  </div>
+                  <span className="size-8 bg-[#6b4a2f] shadow-[inset_0_-14px_0_#c69c6d]" />
+                </div>
               </div>
             )}
           </div>

@@ -7,12 +7,14 @@
 
 mod draw;
 mod io;
+mod resize;
 mod select;
 mod transform;
 mod zip;
 
 pub use draw::{StrokeOpts, Tool};
 pub use select::SelectMode;
+pub use resize::Fill;
 pub use transform::Turn;
 pub use io::{decode_png, encode_png};
 pub use zip::ZipWriter;
@@ -121,6 +123,8 @@ enum Edit {
     Move { from: usize, to: usize },
     /// Layer at `index` merged into the one below it.
     Merge { index: usize, upper: Layer, lower_before: Vec<u8>, lower_after: Vec<u8> },
+    /// Canvas size changed; every layer's pixels on both sides, bottom to top.
+    Resize { from: (u32, u32), to: (u32, u32), before: Vec<Vec<u8>>, after: Vec<Vec<u8>> },
 }
 
 #[derive(Debug)]
@@ -524,6 +528,13 @@ impl Document {
                 let layer = self.layers.remove(a);
                 self.layers.insert(b, layer);
                 self.active = b;
+            }
+            Edit::Resize { from, to, before, after } => {
+                if forward {
+                    self.set_canvas(*to, after);
+                } else {
+                    self.set_canvas(*from, before);
+                }
             }
             Edit::Merge { index, upper, lower_before, lower_after } => {
                 if forward {
