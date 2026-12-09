@@ -1005,6 +1005,16 @@ const ru = {
     pictures: "и картинок: {{count}}",
     download: "Скачать архив",
   },
+  presets: {
+    button: "Пресеты",
+    title: "Готовые пресеты",
+    hint: "Рабочие заготовки: добавляются в проект как обычные меню, HUD, голограммы, диалоги и спрайты, которые можно менять. Ничего не перезаписывается — занятые имена получают номер.",
+    categories: { kits: "Наборы", menus: "Меню", huds: "HUD", holograms: "Голограммы", dialogs: "Диалоги", art: "Графика" },
+    kinds: { menu: "меню: {{n}}", hud: "HUD: {{n}}", hologram: "голограмм: {{n}}", dialog: "диалогов: {{n}}", texture: "текстур: {{n}}", icon: "иконок: {{n}}" },
+    add: "Добавить в проект",
+    installed: "«{{name}}» добавлен: файлов — {{count}}",
+    renamed: "Имена были заняты, поэтому: {{list}}",
+  },
   library: {
     open: "Библиотека",
     title: "Библиотека ассетов",
@@ -2056,6 +2066,16 @@ const en: typeof ru = {
     plugins: { betterhud: "BetterHud", mythichud: "MythicHUD" },
     pictures: "and {{count}} pictures",
     download: "Download archive",
+  },
+  presets: {
+    button: "Presets",
+    title: "Ready-made presets",
+    hint: "Working starting points: they go into the project as ordinary menus, HUDs, holograms, dialogs and sprites you can change. Nothing is overwritten: taken names get a number.",
+    categories: { kits: "Kits", menus: "Menus", huds: "HUDs", holograms: "Holograms", dialogs: "Dialogs", art: "Pictures" },
+    kinds: { menu: "menus: {{n}}", hud: "HUDs: {{n}}", hologram: "holograms: {{n}}", dialog: "dialogs: {{n}}", texture: "textures: {{n}}", icon: "icons: {{n}}" },
+    add: "Add to project",
+    installed: "\"{{name}}\" added: {{count}} files",
+    renamed: "Names were taken, so: {{list}}",
   },
   library: {
     open: "Library",

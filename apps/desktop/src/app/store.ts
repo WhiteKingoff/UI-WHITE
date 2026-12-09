@@ -20,6 +20,8 @@ interface AppState {
   libraryOpen: boolean;
   /** The "put it on the server" dialog. */
   deployOpen: boolean;
+  /** The gallery of ready-made menus, HUDs, holograms, dialogs and pictures. */
+  presetsOpen: boolean;
   /** The library's assets beside the editors, to drag from. */
   shelfOpen: boolean;
   /** Goes up when something outside the editors (the library) changed project files: editors reload. */
@@ -33,6 +35,7 @@ interface AppState {
   setNewProjectOpen(open: boolean): void;
   setLibraryOpen(open: boolean): void;
   setDeployOpen(open: boolean): void;
+  setPresetsOpen(open: boolean): void;
   setShelfOpen(open: boolean): void;
   assetsChanged(): void;
 }
@@ -48,6 +51,7 @@ export const useApp = create<AppState>()(
       newProjectOpen: false,
       libraryOpen: false,
       deployOpen: false,
+      presetsOpen: false,
       shelfOpen: false,
       assetsRevision: 0,
 
@@ -59,6 +63,7 @@ export const useApp = create<AppState>()(
       setNewProjectOpen: (newProjectOpen) => set({ newProjectOpen }),
       setLibraryOpen: (libraryOpen) => set({ libraryOpen }),
       setDeployOpen: (deployOpen) => set({ deployOpen }),
+      setPresetsOpen: (presetsOpen) => set({ presetsOpen }),
       setShelfOpen: (shelfOpen) => set({ shelfOpen }),
       assetsChanged: () => set((s) => ({ assetsRevision: s.assetsRevision + 1 })),
     }),

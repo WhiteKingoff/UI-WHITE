@@ -1,4 +1,4 @@
-import { Library, Search, Upload, X } from "lucide-react";
+import { Library, Search, Sparkles, Upload, X } from "lucide-react";
 import { motion } from "motion/react";
 import { useTranslation } from "react-i18next";
 import { formatHotkey } from "@/app/commands";
@@ -7,6 +7,7 @@ import { Preferences } from "@/app/Preferences";
 import { MODES, useApp } from "@/app/store";
 import { Button } from "@/components/ui/button";
 import { DeployDialog } from "@/features/deploy/DeployDialog";
+import { PresetsDialog } from "@/features/presets/PresetsDialog";
 import { DialogEditor } from "@/features/dialog/DialogEditor";
 import { HoloEditor } from "@/features/holo/HoloEditor";
 import { PluginsEditor } from "@/features/plugins/PluginsEditor";
@@ -57,6 +58,7 @@ export function Workspace({ project }: { project: ProjectInfo }) {
   const shelfOpen = useApp((s) => s.shelfOpen);
   const setShelfOpen = useApp((s) => s.setShelfOpen);
   const setDeployOpen = useApp((s) => s.setDeployOpen);
+  const setPresetsOpen = useApp((s) => s.setPresetsOpen);
   // Installing a pack changes files under the editors: they start over when it does.
   const revision = useApp((s) => s.assetsRevision);
   const { manifest } = project;
@@ -78,6 +80,10 @@ export function Workspace({ project }: { project: ProjectInfo }) {
         >
           <Library data-icon="inline-start" />
           {t("library.open")}
+        </Button>
+        <Button variant="ghost" size="sm" className="text-muted-foreground" title={`${t("presets.title")} (${formatHotkey("mod+shift+p")})`} onClick={() => setPresetsOpen(true)}>
+          <Sparkles data-icon="inline-start" />
+          {t("presets.button")}
         </Button>
         <Button size="sm" title={`${t("deploy.title")} (${formatHotkey("mod+shift+u")})`} onClick={() => setDeployOpen(true)}>
           <Upload data-icon="inline-start" />
@@ -121,6 +127,7 @@ export function Workspace({ project }: { project: ProjectInfo }) {
 
       <LibraryDialog project={project} />
       <DeployDialog key={project.path} project={project} />
+      <PresetsDialog project={project} />
 
       <footer className="flex h-7 items-center gap-3 border-t px-3 font-mono text-[11px] text-muted-foreground">
         <span>MC {manifest.mcVersion}</span>

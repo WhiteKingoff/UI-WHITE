@@ -100,6 +100,13 @@ export function useCommands(): Command[] {
         run: () => app().setDeployOpen(true),
       });
       list.push({
+        id: "presets.open",
+        group: "project",
+        title: t("presets.title"),
+        hotkey: "mod+shift+p",
+        run: () => app().setPresetsOpen(true),
+      });
+      list.push({
         id: "library.manage",
         group: "project",
         title: t("library.title"),
