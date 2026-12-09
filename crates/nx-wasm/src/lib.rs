@@ -495,3 +495,15 @@ pub unsafe extern "C" fn nx_font_render(ptr: *const u8, len: usize) -> i32 {
         0
     })
 }
+
+/// Lists the loaded pack's custom characters.
+/// Result buffer: `[{"code":57344,"image":true,"advance":177,"width":256,"height":256}]`.
+#[no_mangle]
+pub extern "C" fn nx_font_list() -> i32 {
+    STATE.with(|s| {
+        let s = &mut *s.borrow_mut();
+        let Some(fonts) = &s.fonts else { return ERR_NO_FONT };
+        s.result = serde_json::to_vec(&fonts.list()).unwrap_or_default();
+        0
+    })
+}

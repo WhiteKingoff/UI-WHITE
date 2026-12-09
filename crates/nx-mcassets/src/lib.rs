@@ -15,7 +15,7 @@ mod model;
 mod render;
 mod special;
 
-pub use font::{Fonts, Title};
+pub use font::{Fonts, GlyphInfo, Title};
 pub use jar::Jar;
 
 use model::{Assets, Look};

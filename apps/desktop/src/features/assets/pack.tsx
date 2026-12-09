@@ -11,7 +11,8 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { create } from "zustand";
 import { Button } from "@/components/ui/button";
-import { clearPackFont, EngineError, loadEngine, loadPackFont, renderTitle, type TitleArt } from "@/features/pixel/engine";
+import { clearPackFont, EngineError, listPackGlyphs, loadEngine, loadPackFont, type PackGlyph, renderTitle, type TitleArt } from "@/features/pixel/engine";
+import { cn } from "@/lib/utils";
 import { stored } from "./mc";
 
 const KEY = "pack";
@@ -26,6 +27,8 @@ interface PackState {
   name: string;
   /** Characters the pack's default font defines. */
   glyphs: number;
+  /** The pack's private-use characters, in code order. */
+  list: PackGlyph[];
   /** Changes whenever another pack is loaded, so previews redraw. */
   revision: number;
   load(file: File): Promise<void>;
@@ -35,13 +38,14 @@ interface PackState {
 async function open(name: string, zip: Blob): Promise<Partial<PackState>> {
   const [bytes] = await Promise.all([zip.arrayBuffer(), loadEngine()]);
   const glyphs = loadPackFont(new Uint8Array(bytes));
-  return { status: "ready", name, glyphs, revision: Date.now() };
+  return { status: "ready", name, glyphs, list: listPackGlyphs(), revision: Date.now() };
 }
 
 export const usePack = create<PackState>((set, get) => ({
   status: "empty",
   name: "",
   glyphs: 0,
+  list: [],
   revision: 0,
 
   async load(file) {
@@ -58,7 +62,7 @@ export const usePack = create<PackState>((set, get) => ({
 
   async clear() {
     clearPackFont();
-    set({ status: "empty", name: "", glyphs: 0, revision: Date.now() });
+    set({ status: "empty", name: "", glyphs: 0, list: [], revision: Date.now() });
     await stored("readwrite", (s) => s.delete(KEY)).catch(() => {});
   },
 }));
@@ -152,6 +156,102 @@ export function PackField() {
           e.target.value = "";
         }}
       />
+    </div>
+  );
+}
+
+/** Adds pack characters to a title after the ones it already starts with, so clicks build the prefix in order. */
+export function insertGlyph(title: string, glyph: string): string {
+  const prefix = title.match(/^[\uE000-\uF8FF]*/)?.[0].length ?? 0;
+  return title.slice(0, prefix) + glyph + title.slice(prefix);
+}
+
+/** Pictures at least this tall are menu backgrounds rather than icons. */
+const BACKGROUND_HEIGHT = 40;
+const ICONS_SHOWN = 96;
+
+function GlyphThumb({ glyph, box }: { glyph: PackGlyph; box: number }) {
+  const revision = usePack((s) => s.revision);
+  const [url, setUrl] = useState<string | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `revision` stands for the loaded pack
+  useEffect(() => {
+    let made: string | null = null;
+    try {
+      const { png } = renderTitle(String.fromCodePoint(glyph.code));
+      if (png) made = URL.createObjectURL(new Blob([png as BlobPart], { type: "image/png" }));
+    } catch {
+      made = null;
+    }
+    setUrl(made);
+    return () => {
+      if (made) URL.revokeObjectURL(made);
+    };
+  }, [glyph.code, revision]);
+  return url ? <img src={url} alt="" draggable={false} className="pixelated object-contain" style={{ width: box, height: box }} /> : <span style={{ width: box, height: box }} />;
+}
+
+const hex = (code: number) => `U+${code.toString(16).toUpperCase().padStart(4, "0")}`;
+const signed = (n: number) => (n > 0 ? `+${n}` : String(n).replace("-", "\u2212"));
+
+/** The pack's custom characters; a click hands one to `onInsert`. */
+export function GlyphPalette({ onInsert }: { onInsert(glyph: string): void }) {
+  const { t } = useTranslation();
+  const list = usePack((s) => s.list);
+  const [open, setOpen] = useState(false);
+  if (list.length === 0) return null;
+
+  const backgrounds = list.filter((g) => g.image && g.height >= BACKGROUND_HEIGHT);
+  const icons = list.filter((g) => g.image && g.height < BACKGROUND_HEIGHT);
+  const shifts = list.filter((g) => !g.image).sort((a, b) => a.advance - b.advance);
+  const pick = (g: PackGlyph) => onInsert(String.fromCodePoint(g.code));
+  const tile = "rounded-sm border outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring";
+  const group = (label: string, children: React.ReactNode) => (
+    <div className="grid gap-1">
+      <span className="text-[11px] text-muted-foreground">{label}</span>
+      <div className="flex max-h-40 flex-wrap gap-1 overflow-y-auto">{children}</div>
+    </div>
+  );
+
+  return (
+    <div className="grid gap-2">
+      <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="justify-self-start text-xs text-primary outline-none hover:underline focus-visible:underline">
+        {t(open ? "assets.glyphsHide" : "assets.glyphsShow", { count: list.length })}
+      </button>
+      {open && (
+        <div className="grid gap-2 rounded-md border p-2">
+          <span className="text-[11px] leading-snug text-muted-foreground/80">{t("assets.glyphsHint")}</span>
+          {backgrounds.length > 0 &&
+            group(
+              t("assets.glyphsBackgrounds"),
+              backgrounds.map((g) => (
+                <button key={g.code} type="button" title={`${hex(g.code)} · ${g.width}×${g.height}`} aria-label={hex(g.code)} onClick={() => pick(g)} className={cn(tile, "p-0.5")}>
+                  <GlyphThumb glyph={g} box={56} />
+                </button>
+              )),
+            )}
+          {icons.length > 0 &&
+            group(
+              t("assets.glyphsIcons"),
+              <>
+                {icons.slice(0, ICONS_SHOWN).map((g) => (
+                  <button key={g.code} type="button" title={`${hex(g.code)} · ${g.width}×${g.height}`} aria-label={hex(g.code)} onClick={() => pick(g)} className={cn(tile, "p-0.5")}>
+                    <GlyphThumb glyph={g} box={24} />
+                  </button>
+                ))}
+                {icons.length > ICONS_SHOWN && <span className="self-center px-1 text-[11px] text-muted-foreground">+{icons.length - ICONS_SHOWN}</span>}
+              </>,
+            )}
+          {shifts.length > 0 &&
+            group(
+              t("assets.glyphsShifts"),
+              shifts.map((g) => (
+                <button key={g.code} type="button" title={hex(g.code)} onClick={() => pick(g)} className={cn(tile, "h-6 min-w-8 px-1 font-mono text-[11px]", g.advance < 0 ? "text-sky-400" : "text-amber-400")}>
+                  {signed(g.advance)}
+                </button>
+              )),
+            )}
+        </div>
+      )}
     </div>
   );
 }

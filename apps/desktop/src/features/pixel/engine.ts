@@ -47,6 +47,7 @@ interface Wasm {
   nx_mc_atlas(ptr: number, len: number, icon: number): number;
   nx_font_load(ptr: number, len: number): number;
   nx_font_clear(): void;
+  nx_font_list(): number;
   nx_font_render(ptr: number, len: number): number;
 }
 
@@ -384,4 +385,19 @@ export function renderTitle(text: string): TitleArt {
   const layout = JSON.parse(decoder.decode(takeResult())) as Omit<TitleArt, "png">;
   const len = w().nx_blob_len();
   return { ...layout, png: len > 0 ? new Uint8Array(w().memory.buffer, w().nx_blob_ptr(), len).slice() : null };
+}
+
+/** One custom character of the loaded pack. */
+export interface PackGlyph {
+  code: number;
+  /** Draws a picture (otherwise it only moves the cursor). */
+  image: boolean;
+  advance: number;
+  width: number;
+  height: number;
+}
+
+export function listPackGlyphs(): PackGlyph[] {
+  check(w().nx_font_list());
+  return JSON.parse(decoder.decode(takeResult())) as PackGlyph[];
 }

@@ -25,6 +25,25 @@ enum Glyph {
     Bitmap { sheet: Rc<Image>, cell: [u32; 4], height: i32, ascent: i32 },
 }
 
+/// How far a bitmap glyph moves the cursor: its inked width at the drawn scale,
+/// plus one. The game measures a glyph up to its last column with any ink.
+fn advance(sheet: &Image, [cx, cy, cw, ch]: [u32; 4], height: i32) -> f32 {
+    let ink = (0..cw).rev().find(|&x| (0..ch).any(|y| sheet.rgba[(((cy + y) * sheet.w + cx + x) * 4 + 3) as usize] != 0)).map_or(0, |x| x + 1);
+    (0.5 + ink as f32 * height as f32 / ch as f32).trunc() + 1.
+}
+
+/// One custom character of the pack, for a palette.
+#[derive(Serialize, Debug, PartialEq)]
+pub struct GlyphInfo {
+    pub code: u32,
+    /// Draws a picture (otherwise it only moves the cursor).
+    pub image: bool,
+    pub advance: f32,
+    /// Drawn size in GUI pixels; zero for shifts.
+    pub width: u32,
+    pub height: u32,
+}
+
 #[derive(Default)]
 pub struct Fonts {
     glyphs: HashMap<char, Glyph>,
@@ -159,6 +178,26 @@ impl Fonts {
         self.glyphs.is_empty()
     }
 
+    /// The pack's private-use characters in code order. Letters a pack restyles
+    /// are left out: they are typed, not picked.
+    pub fn list(&self) -> Vec<GlyphInfo> {
+        let mut list: Vec<GlyphInfo> = self
+            .glyphs
+            .iter()
+            .filter(|(c, _)| matches!(**c as u32, 0xE000..=0xF8FF | 0xF0000..=0x10FFFD))
+            .map(|(c, glyph)| match glyph {
+                Glyph::Space(advance) => GlyphInfo { code: *c as u32, image: false, advance: *advance, width: 0, height: 0 },
+                Glyph::Bitmap { sheet, cell, height, .. } => {
+                    let image = *height > 0;
+                    let width = if image { (cell[2] as f32 * *height as f32 / cell[3] as f32).round() as u32 } else { 0 };
+                    GlyphInfo { code: *c as u32, image, advance: advance(sheet, *cell, *height), width, height: (*height).max(0) as u32 }
+                }
+            })
+            .collect();
+        list.sort_by_key(|g| g.code);
+        list
+    }
+
     /// Lays out `text` and draws the characters this pack defines. `&` and `§`
     /// formatting codes take no room.
     pub fn render(&self, text: &str) -> Title {
@@ -194,16 +233,14 @@ impl Fonts {
                     glyphs += 1;
                 }
                 Some(Glyph::Bitmap { sheet, cell, height, ascent }) => {
-                    let [cx, cy, cw, ch] = *cell;
-                    // The game measures a glyph up to its last column with any ink.
-                    let ink = (0..cw).rev().find(|&x| (0..ch).any(|y| sheet.rgba[(((cy + y) * sheet.w + cx + x) * 4 + 3) as usize] != 0)).map_or(0, |x| x + 1);
+                    let [_, _, cw, ch] = *cell;
                     let scale = *height as f32 / ch as f32;
                     if *height > 0 {
                         let w = (cw as f32 * scale).round() as i32;
                         placed.push(Placed { x: cursor.floor() as i32, y: BASELINE - ascent, w, h: *height, sheet, cell: *cell });
                     }
                     // A negative height draws nothing and moves the cursor back.
-                    cursor += (0.5 + ink as f32 * scale).trunc() + 1.;
+                    cursor += advance(sheet, *cell, *height);
                     glyphs += 1;
                 }
                 None => {
@@ -299,6 +336,19 @@ mod tests {
         assert_eq!(icons.text_x, 0);
         assert_eq!(&icons.rgba[..4], [1, 0, 0, 255]);
         assert_eq!(&icons.rgba[9 * 4..9 * 4 + 4], [2, 0, 0, 255]);
+
+        let info = |code, image, advance, width, height| GlyphInfo { code, image, advance, width, height };
+        assert_eq!(
+            fonts.list(),
+            [
+                info(0xE000, true, 17., 20, 30),
+                info(0xE010, true, 9., 8, 8),
+                info(0xE011, true, 5., 8, 8),
+                info(0xF801, false, -1., 0, 0),
+                info(0xF808, false, -30., 0, 0),
+                info(0xF821, false, 5., 0, 0)
+            ]
+        );
 
         let plain = fonts.render("Just text");
         assert_eq!((plain.glyphs, plain.width, plain.text_x), (0, 0, 0));
