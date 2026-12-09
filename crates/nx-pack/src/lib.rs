@@ -75,6 +75,8 @@ pub(crate) struct Glyph {
     pub height: u32,
     /// How far the cursor must move after the glyph to land on [`TITLE_X`] (negative).
     pub back: i32,
+    /// The picture is drawn where the game writes "Inventory".
+    pub covers_label: bool,
 }
 
 /// A small picture typed as one character in chat, a prefix or a scoreboard: a
@@ -156,6 +158,26 @@ fn visible_width(t: &Texture) -> u32 {
     (0..w).rev().find(|&x| (0..h).any(|y| t.rgba[(y * w + x) * 4 + 3] != 0)).map_or(0, |x| x as u32 + 1)
 }
 
+/// Pixels inside the container window that are not fully opaque: the game's own
+/// chest texture shows through them. A few pixels in each corner may be cut away
+/// for rounded corners.
+fn see_through(t: &Texture, rows: u32) -> usize {
+    let window = (114 + rows * 18) as usize;
+    let (w, h, tw) = (t.width.min(176) as usize, (t.height as usize).min(window), t.width as usize);
+    // Below a shorter picture the game's own texture shows on purpose (some packs draw
+    // only the menu part), so only the picture itself is checked.
+    (0..h)
+        .flat_map(|y| (0..w).map(move |x| (x, y)))
+        .filter(|&(x, y)| x.min(175 - x) + y.min(window - 1 - y) >= 3 && t.rgba[(y * tw + x) * 4 + 3] != 255)
+        .count()
+}
+
+/// Whether the texture reaches the "Inventory" label the game draws above the
+/// player's inventory, at 94 pixels from the bottom of the window.
+fn covers_inventory_label(t: &Texture, rows: u32) -> bool {
+    t.height > 114 + rows * 18 - 94
+}
+
 /// Checks every referenced texture once. Returns the usable glyphs and, per menu id,
 /// the position of its glyph in that list.
 fn collect(menus: &[Menu], textures: &[Texture], warnings: &mut Vec<Warning>) -> (Vec<Glyph>, BTreeMap<String, usize>) {
@@ -180,8 +202,19 @@ fn collect(menus: &[Menu], textures: &[Texture], warnings: &mut Vec<Warning>) ->
                     (0, _) => warn("textureEmpty", name.to_string()),
                     (_, Err(e)) => warn("textureMissing", e.to_string()),
                     (width, Ok(png)) => {
+                        let rows = u32::from(menu.rows).clamp(1, 6);
+                        let holes = see_through(t, rows);
+                        if holes > 0 {
+                            warnings.push(Warning { code: "textureSeeThrough", menu: menu.id.clone(), item: None, detail: format!("{name}: {holes}") });
+                        }
                         // After the −8 shift the glyph advances by width + 1; land back on TITLE_X.
-                        glyphs.push(Glyph { index: glyphs.len() + 1, png, height: t.height, back: TITLE_X - (width as i32 + 1) });
+                        glyphs.push(Glyph {
+                            index: glyphs.len() + 1,
+                            png,
+                            height: t.height,
+                            back: TITLE_X - (width as i32 + 1),
+                            covers_label: covers_inventory_label(t, rows),
+                        });
                         Some(glyphs.len() - 1)
                     }
                 },
@@ -212,6 +245,10 @@ pub fn build(delivery: Delivery, settings: &PackSettings, menus: &[Menu], textur
     };
     if prefix.is_empty() {
         return pack;
+    }
+    if delivery != Delivery::Vanilla && glyphs.iter().any(|g| g.covers_label) {
+        // Only a standalone pack blanks the label out; the plugins build their own pack.
+        pack.warnings.push(Warning { code: "inventoryLabelOverArt", menu: String::new(), item: None, detail: String::new() });
     }
     for menu in menus {
         if let Some(&position) = by_menu.get(&menu.id) {

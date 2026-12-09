@@ -25,8 +25,12 @@ pub const SCHEMA_VERSION: u32 = 1;
 pub const MANIFEST_FILE: &str = "project.nx.json";
 pub const SUBDIRS: [&str; 6] = ["menus", "sprites", "huds", "palettes", "assets", "export"];
 
-/// First codepoint handed out to glyphs: start of the Unicode Private Use Area.
+/// Start of the Unicode Private Use Area: the lowest first codepoint a project may have.
 pub const DEFAULT_CODEPOINT_START: u32 = 0xE000;
+/// First codepoint of a new project. CraftEngine, ItemsAdder and Oraxen hand out
+/// characters from U+E000 up, so a pack of ours next to theirs would fight over
+/// the same characters there.
+pub const NEW_PROJECT_CODEPOINT_START: u32 = 0xE900;
 const PUA_END: u32 = 0xF8FF;
 
 #[derive(Debug, thiserror::Error)]
@@ -165,7 +169,7 @@ pub fn create_project(
         namespace: new.namespace,
         mc_version: new.mc_version,
         targets: new.targets,
-        codepoint_start: DEFAULT_CODEPOINT_START,
+        codepoint_start: NEW_PROJECT_CODEPOINT_START,
         created_at: now,
         updated_at: now,
     };
@@ -264,7 +268,7 @@ mod tests {
         }
         let opened = open_project(&dir).unwrap();
         assert_eq!(created, opened);
-        assert_eq!(opened.codepoint_start, 0xE000);
+        assert_eq!(opened.codepoint_start, 0xE900);
     }
 
     #[test]

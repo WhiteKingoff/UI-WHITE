@@ -91,10 +91,15 @@ export function ExportDialog({
               <li key={i} className="flex gap-1.5 py-0.5">
                 <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-amber-500" />
                 <span>
-                  <span className="font-mono text-muted-foreground">
-                    {w.menu}
-                    {w.item ? ` › ${w.item}` : ""}:
-                  </span>{" "}
+                  {/* Pack-wide notes belong to no menu. */}
+                  {w.menu && (
+                    <>
+                      <span className="font-mono text-muted-foreground">
+                        {w.menu}
+                        {w.item ? ` › ${w.item}` : ""}:
+                      </span>{" "}
+                    </>
+                  )}
                   {t(`menu.warnings.${w.code}`, { detail: w.detail })}
                 </span>
               </li>

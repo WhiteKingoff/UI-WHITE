@@ -109,7 +109,8 @@ function createBrowserApi(): Api {
         schemaVersion: 1,
         ...project,
         name: project.name.trim(),
-        codepointStart: 0xe000,
+        // Clear of U+E000+, where CraftEngine, ItemsAdder and Oraxen hand out characters.
+        codepointStart: 0xe900,
         createdAt: now(),
         updatedAt: now(),
       };

@@ -4,6 +4,9 @@
 use crate::{Glyph, Pack, PackSettings, Sign, GLYPH_ASCENT, TITLE_X};
 use nx_ir::Warning;
 
+/// Languages whose "Inventory" label the pack blanks out when a background covers it.
+const LABEL_LANGUAGES: [&str; 12] = ["en_us", "en_gb", "ru_ru", "uk_ua", "be_by", "kk_kz", "de_de", "fr_fr", "es_es", "pl_pl", "pt_br", "zh_cn"];
+
 /// End of the Unicode private use area we allocate characters from.
 const LAST_CODEPOINT: u32 = 0xF8FF;
 
@@ -106,7 +109,18 @@ pub(crate) fn render(settings: &PackSettings, glyphs: &[Glyph], signs: &[Sign], 
 
     pack.zip_name = "resourcepack.zip";
     pack.files.push(("pack.mcmeta".into(), mcmeta.into_bytes()));
-    pack.files.push(("assets/minecraft/font/default.json".into(), font.into_bytes()));
+    // "Force Unicode Font" swaps the default font for this one: it needs the same characters.
+    pack.files.push(("assets/minecraft/font/default.json".into(), font.clone().into_bytes()));
+    pack.files.push(("assets/minecraft/font/uniform.json".into(), font.into_bytes()));
+    if glyphs.iter().any(|g| g.covers_label) {
+        // The game writes "Inventory" over the lower part of a chest; with a picture there
+        // it only gets in the way. Language files merge key by key, so this one line is all
+        // that changes, but it changes for every chest on the server.
+        for lang in LABEL_LANGUAGES {
+            pack.files.push((format!("assets/minecraft/lang/{lang}.json"), b"{\n  \"container.inventory\": \"\"\n}\n".to_vec()));
+        }
+        pack.warnings.push(Warning { code: "inventoryLabelHidden", menu: String::new(), item: None, detail: String::new() });
+    }
     for g in glyphs {
         pack.files.push((format!("assets/{}/textures/font/gui_{}.png", settings.namespace, g.index), g.png.clone()));
     }
@@ -143,10 +157,19 @@ mod tests {
         let menus = [menu("a", Some("Chest")), menu("b", Some("Wide")), menu("c", Some("Chest")), menu("d", None)];
         let pack = build(Delivery::Vanilla, &settings(), &menus, &textures, &[]);
 
-        assert!(pack.warnings.is_empty() && pack.configs.is_empty());
+        // "Wide" leaves 26 columns of the window see-through (less 6 pixels of the rounded
+        // corner); "Chest" reaches the "Inventory" label, so the pack blanks it out.
+        let warnings: Vec<(&str, &str)> = pack.warnings.iter().map(|w| (w.code, w.detail.as_str())).collect();
+        assert_eq!(warnings, [("textureSeeThrough", "Wide: 2594"), ("inventoryLabelHidden", "")]);
+        assert!(pack.configs.is_empty());
         assert_eq!(pack.zip_name, "resourcepack.zip");
         let paths: Vec<&str> = pack.files.iter().map(|f| f.0.as_str()).collect();
-        assert_eq!(paths, ["pack.mcmeta", "assets/minecraft/font/default.json", "assets/daily/textures/font/gui_1.png", "assets/daily/textures/font/gui_2.png"]);
+        assert_eq!(paths[..3], ["pack.mcmeta", "assets/minecraft/font/default.json", "assets/minecraft/font/uniform.json"]);
+        assert_eq!(paths[3], "assets/minecraft/lang/en_us.json");
+        assert!(paths.contains(&"assets/minecraft/lang/ru_ru.json"));
+        assert_eq!(paths[paths.len() - 2..], ["assets/daily/textures/font/gui_1.png", "assets/daily/textures/font/gui_2.png"]);
+        assert_eq!(pack.files[1].1, pack.files[2].1, "uniform mirrors default");
+        assert_eq!(String::from_utf8_lossy(&pack.files[3].1), "{\n  \"container.inventory\": \"\"\n}\n");
         assert_eq!(
             String::from_utf8_lossy(&pack.files[0].1),
             "{\n  \"pack\": {\n    \"pack_format\": 46,\n    \"description\": \"Daily \\\"Gifts\\\" · UI White\"\n  }\n}\n"
@@ -165,7 +188,8 @@ mod tests {
         assert_eq!(pack.titles["c"], pack.titles["a"]);
         assert!(!pack.titles.contains_key("d"));
 
-        let (w, h, pixels) = nx_pixel::decode_png(&pack.files[2].1).unwrap();
+        let gui_1 = &pack.files[pack.files.len() - 2].1;
+        let (w, h, pixels) = nx_pixel::decode_png(gui_1).unwrap();
         assert_eq!((w, h, pixels), (176, 166, full));
         assert!(pack.zip().unwrap().starts_with(b"PK"));
     }
