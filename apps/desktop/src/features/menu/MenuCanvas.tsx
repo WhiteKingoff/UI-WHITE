@@ -65,6 +65,7 @@ export function MenuCanvas({
   onCreate,
   onMove,
   onToggle,
+  onBackgroundMove,
 }: {
   menu: Menu;
   /** Object URL of the background texture, if one is set and loaded. */
@@ -79,9 +80,16 @@ export function MenuCanvas({
   onMove(from: number, to: number): void;
   /** Shift+click: add or remove the slot for the selected item. */
   onToggle(slot: number): void;
+  /** Alt+drag: the background's new offset, once the drag ends. */
+  onBackgroundMove?(x: number, y: number): void;
 }) {
   const [dragOver, setDragOver] = useState<number | null>(null);
   const [backgroundSize, setBackgroundSize] = useState<{ width: number; height: number } | null>(null);
+  // Alt+drag in progress: where it started and how far the background has moved.
+  const [drag, setDrag] = useState<{ x0: number; y0: number; dx: number; dy: number } | null>(null);
+  const clampOffset = (n: number) => Math.min(256, Math.max(-256, n));
+  const bgX = clampOffset(menu.backgroundX + (drag?.dx ?? 0));
+  const bgY = clampOffset(menu.backgroundY + (drag?.dy ?? 0));
   const height = 114 + menu.rows * 18;
   // The menu's own background, where it reaches past the window.
   const bg = background && backgroundSize ? { x: menu.backgroundX, y: menu.backgroundY, ...backgroundSize } : null;
@@ -103,6 +111,22 @@ export function MenuCanvas({
         marginBottom: px(Math.max(0, 6 + (art?.y ?? 0) + (art?.height ?? 0) - height, bg ? bg.y + bg.height - height : 0)),
       }}
       onPointerDown={(e) => e.target === e.currentTarget && onSelect(null)}
+      // Alt+drag anywhere moves the background, slots included, without touching items.
+      onPointerDownCapture={(e) => {
+        if (!e.altKey || !background || !onBackgroundMove) return;
+        e.preventDefault();
+        e.stopPropagation();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        setDrag({ x0: e.clientX, y0: e.clientY, dx: 0, dy: 0 });
+      }}
+      onPointerMove={(e) => drag && setDrag({ ...drag, dx: Math.round((e.clientX - drag.x0) / SCALE), dy: Math.round((e.clientY - drag.y0) / SCALE) })}
+      onPointerUp={() => {
+        if (!drag) return;
+        if (drag.dx || drag.dy) onBackgroundMove?.(bgX, bgY);
+        setDrag(null);
+      }}
+      onPointerCancel={() => setDrag(null)}
+      onDragStartCapture={(e) => e.altKey && e.preventDefault()}
     >
       {custom ? (
         background && (
@@ -110,8 +134,8 @@ export function MenuCanvas({
           src={background}
           alt=""
           draggable={false}
-          className="pixelated pointer-events-none absolute max-w-none origin-top-left"
-          style={{ left: px(menu.backgroundX), top: px(menu.backgroundY), transform: `scale(${SCALE})` }}
+          className={cn("pixelated pointer-events-none absolute max-w-none origin-top-left", drag && "opacity-80 outline outline-1 outline-primary")}
+          style={{ left: px(bgX), top: px(bgY), transform: `scale(${SCALE})` }}
           onLoad={(e) => setBackgroundSize({ width: e.currentTarget.naturalWidth, height: e.currentTarget.naturalHeight })}
         />
         )

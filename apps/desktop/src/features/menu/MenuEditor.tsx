@@ -463,6 +463,7 @@ export function MenuEditor({ project, view = "design" }: { project: ProjectInfo;
                 }}
                 onMove={(from, to) => commit(moveSlot(menu, from, to))}
                 onToggle={(slot) => item && commit(toggleSlot(menu, item.id, slot))}
+                onBackgroundMove={(x, y) => commit({ ...menu, backgroundX: x, backgroundY: y })}
               />
             </div>
             {flow && (
