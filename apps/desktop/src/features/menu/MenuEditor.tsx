@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { IconButton, PanelTitle } from "@/features/pixel/controls";
 import { DELIVERIES, type Delivery, EngineError, EXPORT_TARGET, type ExportResult, exportMenus, type ImportResult, importDeluxeMenus, loadEngine, MENU_PLUGINS, type MenuPlugin, spriteToPng } from "@/features/pixel/engine";
+import { draggedKind, droppedAsset, installAsset } from "@/features/library/store";
 import { api, errorText, type ProjectInfo } from "@/lib/ipc";
 import { slugify } from "@/lib/targets";
 import { cn } from "@/lib/utils";
@@ -28,6 +29,8 @@ const HISTORY_LIMIT = 100;
 const isMac = navigator.platform.toLowerCase().includes("mac");
 const menuPath = (id: string) => `${MENUS_DIR}/${id}.json`;
 const stem = (file: string) => file.replace(/\.[^.]+$/, "");
+/** Library assets the menu editor takes: a texture becomes the background, a menu joins the project. */
+const MENU_DROPS = ["texture", "menu"] as const;
 
 /** Starting points taken from real server menus (see scripts/scan-to-templates.mjs). */
 const TEMPLATES = templates as unknown as { key: string; name: { ru: string; en: string }; menu: Menu }[];
@@ -300,6 +303,38 @@ export function MenuEditor({ project, view = "design" }: { project: ProjectInfo;
     }
   };
 
+  const listTextures = async () => {
+    const sprites = await api.listFiles(project.path, "sprites/textures");
+    setTextures(
+      sprites
+        .filter((f) => f.name.toLowerCase().endsWith(".nxs"))
+        .map((f) => stem(f.name))
+        .sort(),
+    );
+  };
+
+  /** A texture from the library becomes the open menu's background; a menu is added and opened. */
+  const dropAsset = async (e: React.DragEvent) => {
+    const found = droppedAsset(e, MENU_DROPS);
+    if (!found) return;
+    try {
+      await flush();
+      await loadEngine();
+      const name = await installAsset(project.path, found.pack, found.asset);
+      await listTextures();
+      if (found.asset.kind === "texture") {
+        const current = live.current.menu;
+        if (current) commit({ ...current, background: name });
+      } else {
+        await refresh();
+        await open(name);
+      }
+      toast.success(t("library.dropped", { name }));
+    } catch (err) {
+      fail(err);
+    }
+  };
+
   /** Brings DeluxeMenus files into the project as new menus; nothing existing is replaced. */
   const importFiles = async (files: File[]) => {
     if (files.length === 0) return;
@@ -445,7 +480,21 @@ export function MenuEditor({ project, view = "design" }: { project: ProjectInfo;
         </ul>
       </aside>
 
-      <main className="flex min-h-0 min-w-0 flex-col">
+      <main
+        className="flex min-h-0 min-w-0 flex-col"
+        onDragOver={(e) => {
+          const kind = draggedKind(e, MENU_DROPS);
+          // A texture needs a menu to sit behind.
+          if (!kind || (kind === "texture" && !menu)) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "copy";
+        }}
+        onDrop={(e) => {
+          if (!draggedKind(e, MENU_DROPS)) return;
+          e.preventDefault();
+          void dropAsset(e);
+        }}
+      >
         {menu ? (
           <>
             <div className="flex h-10 shrink-0 items-center gap-1 border-b px-2">

@@ -7,6 +7,7 @@ import { Preferences } from "@/app/Preferences";
 import { MODES, useApp } from "@/app/store";
 import { Button } from "@/components/ui/button";
 import { LibraryDialog } from "@/features/library/Library";
+import { LibraryShelf } from "@/features/library/Shelf";
 import { MenuEditor } from "@/features/menu/MenuEditor";
 import { PixelEditor } from "@/features/pixel/PixelEditor";
 import type { ProjectInfo } from "@/lib/ipc";
@@ -48,7 +49,8 @@ export function Workspace({ project }: { project: ProjectInfo }) {
   const mode = useApp((s) => s.mode);
   const setProject = useApp((s) => s.setProject);
   const setPaletteOpen = useApp((s) => s.setPaletteOpen);
-  const setLibraryOpen = useApp((s) => s.setLibraryOpen);
+  const shelfOpen = useApp((s) => s.shelfOpen);
+  const setShelfOpen = useApp((s) => s.setShelfOpen);
   // Installing a pack changes files under the editors: they start over when it does.
   const revision = useApp((s) => s.assetsRevision);
   const { manifest } = project;
@@ -61,7 +63,13 @@ export function Workspace({ project }: { project: ProjectInfo }) {
         <span className="max-w-48 truncate text-sm font-semibold">{manifest.name}</span>
         <ModeTabs />
         <div className="flex-1" />
-        <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => setLibraryOpen(true)}>
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-pressed={shelfOpen}
+          className={cn("text-muted-foreground", shelfOpen && "bg-muted text-foreground")}
+          onClick={() => setShelfOpen(!shelfOpen)}
+        >
           <Library data-icon="inline-start" />
           {t("library.open")}
         </Button>
@@ -82,6 +90,7 @@ export function Workspace({ project }: { project: ProjectInfo }) {
         </Button>
       </header>
 
+      <div className="relative min-h-0">
       {mode === "textures" || mode === "icons" ? (
         // Keyed so switching project or kind starts a clean editor.
         <PixelEditor key={`${project.path}|${mode}|${revision}`} project={project} kind={mode} />
@@ -108,6 +117,8 @@ export function Workspace({ project }: { project: ProjectInfo }) {
           </AnimatePresence>
         </main>
       )}
+      <LibraryShelf />
+      </div>
 
       <LibraryDialog project={project} />
 

@@ -65,12 +65,13 @@ interface Wasm {
   nx_layer_set_locked(id: number, index: number, v: number): number;
   nx_layer_set_opacity(id: number, index: number, v: number): number;
   nx_layer_set_name(id: number, index: number, ptr: number, len: number): number;
-  nx_layer_import_png(id: number, namePtr: number, nameLen: number, ptr: number, len: number): number;
+  nx_layer_import_png(id: number, namePtr: number, nameLen: number, ptr: number, len: number, x: number, y: number): number;
   nx_export(target: number, ptr: number, len: number): number;
   nx_import_deluxemenus(ptr: number, len: number): number;
   nx_library_build(ptr: number, len: number): number;
   nx_library_info(ptr: number, len: number): number;
   nx_library_install(ptr: number, len: number): number;
+  nx_library_unpack(ptr: number, len: number): number;
   nx_mc_atlas(ptr: number, len: number, icon: number): number;
   nx_font_load(ptr: number, len: number): number;
   nx_font_clear(): void;
@@ -385,10 +386,11 @@ export class PixelDoc {
   setLayerName(index: number, name: string) {
     check(withBytes(encoder.encode(name), (p, n) => w().nx_layer_set_name(this.id, index, p, n)));
   }
-  importPngLayer(name: string, png: Uint8Array) {
+  /** A PNG as a new layer, its top-left corner at (`x`, `y`). */
+  importPngLayer(name: string, png: Uint8Array, x = 0, y = 0) {
     check(
       withBytes(encoder.encode(name), (np, nn) =>
-        withBytes(png, (p, n) => w().nx_layer_import_png(this.id, np, nn, p, n)),
+        withBytes(png, (p, n) => w().nx_layer_import_png(this.id, np, nn, p, n, x, y)),
       ),
     );
   }
@@ -524,9 +526,12 @@ export interface InstallPlan {
   renamed: { kind: AssetKind; from: string; to: string }[];
 }
 
-/** What installing `pack` into a project that already has `taken` would write. Nothing is written here. */
-export function planInstall(pack: Uint8Array, taken: Record<AssetKind, string[]>): InstallPlan {
-  check(withBytes(frame(taken, [pack]), (p, n) => w().nx_library_install(p, n)));
+/**
+ * What installing `pack` into a project that already has `taken` would write; with
+ * `only`, just those assets (a menu brings its background). Nothing is written here.
+ */
+export function planInstall(pack: Uint8Array, taken: Record<AssetKind, string[]>, only?: [AssetKind, string][]): InstallPlan {
+  check(withBytes(frame({ taken, only }, [pack]), (p, n) => w().nx_library_install(p, n)));
   const head = JSON.parse(decoder.decode(takeResult())) as { files: [string, number][]; palettes: unknown[]; renamed: InstallPlan["renamed"] };
   const bytes = blob();
   let at = 0;
@@ -536,6 +541,20 @@ export function planInstall(pack: Uint8Array, taken: Record<AssetKind, string[]>
     return { path, bytes: part };
   });
   return { files, palettes: head.palettes, renamed: head.renamed };
+}
+
+/** Every asset of a pack, with its bytes. */
+export function unpackPack(pack: Uint8Array): { manifest: PackManifest; assets: { kind: AssetKind; name: string; bytes: Uint8Array }[] } {
+  check(withBytes(pack, (p, n) => w().nx_library_unpack(p, n)));
+  const head = JSON.parse(decoder.decode(takeResult())) as { manifest: PackManifest; assets: [AssetKind, string, number][] };
+  const bytes = blob();
+  let at = 0;
+  const assets = head.assets.map(([kind, name, len]) => {
+    const part = bytes.slice(at, at + len);
+    at += len;
+    return { kind, name, bytes: part };
+  });
+  return { manifest: head.manifest, assets };
 }
 
 /** Target codes of `nx_export`. */

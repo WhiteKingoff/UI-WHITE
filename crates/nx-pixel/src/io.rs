@@ -165,14 +165,29 @@ impl Document {
 
     /// Adds a PNG as a new layer, placed at the top-left and clipped to the canvas.
     pub fn import_png_layer(&mut self, name: &str, bytes: &[u8]) -> Result<usize, PixelError> {
+        self.import_png_layer_at(name, bytes, 0, 0)
+    }
+
+    /// A PNG as a new layer with its top-left corner at (`x`, `y`); what falls outside the canvas is cut off.
+    pub fn import_png_layer_at(&mut self, name: &str, bytes: &[u8], x: i32, y: i32) -> Result<usize, PixelError> {
         let (w, h, rgba) = decode_png(bytes)?;
-        let (dw, dh) = (self.width as usize, self.height as usize);
-        let mut pixels = vec![0u8; dw * dh * 4];
-        let copy_w = (w as usize).min(dw) * 4;
-        for y in 0..(h as usize).min(dh) {
-            let s = y * w as usize * 4;
-            let d = y * dw * 4;
-            pixels[d..d + copy_w].copy_from_slice(&rgba[s..s + copy_w]);
+        let (dw, dh) = (self.width as i64, self.height as i64);
+        let mut pixels = vec![0u8; (dw * dh * 4) as usize];
+        for sy in 0..h as i64 {
+            let dy = sy + i64::from(y);
+            if !(0..dh).contains(&dy) {
+                continue;
+            }
+            // Columns of this row that land on the canvas.
+            let from = (-i64::from(x)).max(0);
+            let to = (w as i64).min(dw - i64::from(x));
+            if from >= to {
+                continue;
+            }
+            let s = ((sy * w as i64 + from) * 4) as usize;
+            let d = ((dy * dw + from + i64::from(x)) * 4) as usize;
+            let n = ((to - from) * 4) as usize;
+            pixels[d..d + n].copy_from_slice(&rgba[s..s + n]);
         }
         let name = if name.trim().is_empty() { "Image" } else { name.trim() };
         self.add_layer_with(name.chars().take(64).collect(), pixels)
@@ -290,6 +305,19 @@ mod tests {
         doc.set_layer_visible(0, false).unwrap();
         doc.set_layer_locked(0, true).unwrap();
         doc
+    }
+
+    #[test]
+    fn layers_land_where_they_are_dropped() {
+        let mut src = crate::Document::new(2, 2).unwrap();
+        src.import_png_layer("x", &encode_png(2, 2, &[255; 16]).unwrap()).unwrap();
+        let png = src.export_png(1).unwrap();
+        let mut doc = crate::Document::new(3, 3).unwrap();
+        doc.import_png_layer_at("a", &png, 2, -1).unwrap();
+        let alpha: Vec<u8> = doc.layers[1].pixels.chunks(4).map(|p| p[3]).collect();
+        assert_eq!(alpha, [0, 0, 255, 0, 0, 0, 0, 0, 0]);
+        doc.import_png_layer_at("b", &png, -5, 0).unwrap();
+        assert!(doc.layers[2].pixels.iter().all(|&b| b == 0));
     }
 
     #[test]

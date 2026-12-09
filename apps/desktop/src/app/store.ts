@@ -18,6 +18,8 @@ interface AppState {
   paletteOpen: boolean;
   newProjectOpen: boolean;
   libraryOpen: boolean;
+  /** The library's assets beside the editors, to drag from. */
+  shelfOpen: boolean;
   /** Goes up when something outside the editors (the library) changed project files: editors reload. */
   assetsRevision: number;
 
@@ -28,6 +30,7 @@ interface AppState {
   setPaletteOpen(open: boolean): void;
   setNewProjectOpen(open: boolean): void;
   setLibraryOpen(open: boolean): void;
+  setShelfOpen(open: boolean): void;
   assetsChanged(): void;
 }
 
@@ -41,6 +44,7 @@ export const useApp = create<AppState>()(
       paletteOpen: false,
       newProjectOpen: false,
       libraryOpen: false,
+      shelfOpen: false,
       assetsRevision: 0,
 
       setTheme: (theme) => set({ theme }),
@@ -50,6 +54,7 @@ export const useApp = create<AppState>()(
       setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
       setNewProjectOpen: (newProjectOpen) => set({ newProjectOpen }),
       setLibraryOpen: (libraryOpen) => set({ libraryOpen }),
+      setShelfOpen: (shelfOpen) => set({ shelfOpen }),
       assetsChanged: () => set((s) => ({ assetsRevision: s.assetsRevision + 1 })),
     }),
     {

@@ -355,10 +355,12 @@ pub unsafe extern "C" fn nx_layer_import_png(
     name_len: usize,
     ptr: *const u8,
     len: usize,
+    x: i32,
+    y: i32,
 ) -> i32 {
     let name = String::from_utf8_lossy(input(name_ptr, name_len)).into_owned();
     let bytes = input(ptr, len);
-    status(id, |doc, _| doc.import_png_layer(&name, bytes).map(|_| ()))
+    status(id, |doc, _| doc.import_png_layer_at(&name, bytes, x, y).map(|_| ()))
 }
 
 // ---- export ---------------------------------------------------------------
@@ -601,9 +603,18 @@ struct InstallOutput {
     renamed: Vec<nx_library::Renamed>,
 }
 
-/// Plans installing a pack into a project.
+#[derive(serde::Deserialize)]
+struct InstallInput {
+    /// What the project has, by kind.
+    taken: nx_library::Taken,
+    /// Only these assets (and the backgrounds of chosen menus); everything when missing.
+    #[serde(default)]
+    only: Option<Vec<(nx_library::Kind, String)>>,
+}
+
+/// Plans installing a pack, or part of it, into a project.
 ///
-/// Input: framed `{"texture":[names],"icon":[…],"menu":[…],"palette":[…]}` (what the project has) + the pack.
+/// Input: framed `{"taken":{"texture":[names],"icon":[…],"menu":[…],"palette":[…]},"only":[[kind,name]]}` + the pack.
 /// Result buffer: `{"files":[[path,len]],"palettes":[…],"renamed":[{kind,from,to}]}`; blob buffer: the files' bytes.
 ///
 /// # Safety
@@ -611,8 +622,14 @@ struct InstallOutput {
 #[no_mangle]
 pub unsafe extern "C" fn nx_library_install(ptr: *const u8, len: usize) -> i32 {
     let Some((json, zip)) = unframe(input(ptr, len)) else { return ERR_BAD_ARG };
-    let Ok(taken) = serde_json::from_slice::<nx_library::Taken>(json) else { return ERR_BAD_JSON };
-    let plan = match nx_library::read(zip).and_then(|pack| nx_library::install(&pack, &taken)) {
+    let Ok(head) = serde_json::from_slice::<InstallInput>(json) else { return ERR_BAD_JSON };
+    let plan = match nx_library::read(zip).and_then(|pack| {
+        let pack = match &head.only {
+            Some(only) => nx_library::subset(&pack, only),
+            None => pack,
+        };
+        nx_library::install(&pack, &head.taken)
+    }) {
         Ok(plan) => plan,
         Err(e) => return library_code(&e),
     };
@@ -623,6 +640,31 @@ pub unsafe extern "C" fn nx_library_install(ptr: *const u8, len: usize) -> i32 {
         s.result = serde_json::to_vec(&out).unwrap_or_default();
     });
     0
+}
+
+/// Everything in a pack, for showing its assets.
+///
+/// Result buffer: `{"manifest":{…},"assets":[[kind,name,len]]}`; blob buffer: the assets' bytes in that order.
+///
+/// # Safety
+/// See [`input`].
+#[no_mangle]
+pub unsafe extern "C" fn nx_library_unpack(ptr: *const u8, len: usize) -> i32 {
+    #[derive(serde::Serialize)]
+    struct Out<'a> {
+        manifest: &'a nx_library::Manifest,
+        assets: Vec<(nx_library::Kind, &'a str, usize)>,
+    }
+    match nx_library::read(input(ptr, len)) {
+        Ok(pack) => STATE.with(|s| {
+            let s = &mut *s.borrow_mut();
+            s.blob = pack.assets.iter().flat_map(|a| a.bytes.iter().copied()).collect();
+            let out = Out { manifest: &pack.manifest, assets: pack.assets.iter().map(|a| (a.kind, a.name.as_str(), a.bytes.len())).collect() };
+            s.result = serde_json::to_vec(&out).unwrap_or_default();
+            0
+        }),
+        Err(e) => library_code(&e),
+    }
 }
 
 // ---- Minecraft assets -------------------------------------------------------

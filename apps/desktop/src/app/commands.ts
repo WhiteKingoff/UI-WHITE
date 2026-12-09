@@ -90,6 +90,12 @@ export function useCommands(): Command[] {
         id: "library.open",
         group: "project",
         title: t("library.open"),
+        run: () => app().setShelfOpen(!app().shelfOpen),
+      });
+      list.push({
+        id: "library.manage",
+        group: "project",
+        title: t("library.title"),
         run: () => app().setLibraryOpen(true),
       });
       MODES.forEach((mode, i) =>

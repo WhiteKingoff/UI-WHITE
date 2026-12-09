@@ -471,6 +471,13 @@ const ru = {
   library: {
     open: "Библиотека",
     title: "Библиотека ассетов",
+    shelf: {
+      title: "Библиотека",
+      manage: "Управление библиотекой: собрать, импортировать, удалить паки",
+      close: "Скрыть библиотеку",
+      hint: "Перетащите текстуру или иконку на холст — она станет слоем (или новым спрайтом, если ничего не открыто). Текстуру на меню — она станет фоном. Меню и палитры — в свои редакторы.",
+    },
+    dropped: "Добавлено в проект: {{name}}",
     hint: "Паки .nxpack: текстуры, иконки, меню и палитры, которые можно поставить в любой проект. Библиотека общая для всех проектов.",
     search: "Поиск по названию, автору, тегу",
     allTags: "Все",
@@ -979,6 +986,13 @@ const en: typeof ru = {
   library: {
     open: "Library",
     title: "Asset library",
+    shelf: {
+      title: "Library",
+      manage: "Manage the library: make, import and remove packs",
+      close: "Hide the library",
+      hint: "Drag a texture or icon onto the canvas to add it as a layer (or as a new sprite when nothing is open). Drop a texture on a menu to make it the background. Menus and palettes go to their own editors.",
+    },
+    dropped: "Added to the project: {{name}}",
     hint: "Packs (.nxpack): textures, icons, menus and palettes that can go into any project. The library is shared by all projects.",
     search: "Search by name, author, tag",
     allTags: "All",

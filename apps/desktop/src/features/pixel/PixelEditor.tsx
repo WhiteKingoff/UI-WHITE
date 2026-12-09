@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { formatHotkey } from "@/app/commands";
 import { symbolCodes } from "@/features/menu/symbols";
 import { titleForTexture } from "@/features/menu/title";
+import { draggedKind, droppedAsset } from "@/features/library/store";
 import { api, errorText, type FileEntry, type ProjectInfo } from "@/lib/ipc";
 import { CanvasView } from "./CanvasView";
 import { IconButton } from "./controls";
@@ -28,6 +29,8 @@ import { TOOL_KEYS, TOOLS, usePixel } from "./store";
 import { ToolRail } from "./ToolRail";
 
 const isMac = navigator.platform.toLowerCase().includes("mac");
+/** Library assets the pixel editor takes: sprites become layers, palettes join the project's. */
+const PIXEL_DROPS = ["texture", "icon", "palette"] as const;
 
 /** `U+E800` */
 const codeLabel = (code: number) => `U+${code.toString(16).toUpperCase().padStart(4, "0")}`;
@@ -272,6 +275,52 @@ export function PixelEditor({ project, kind }: { project: ProjectInfo; kind: Spr
   const savePalettes = (palettes: Palette[]) =>
     void api.writeFile(project.path, PALETTES_FILE, serializePalettes(palettes, toHex)).catch(fail);
 
+  /** A sprite from the library becomes a layer under the cursor, or a new sprite when none is open. */
+  const dropAsset = async (e: React.DragEvent) => {
+    const found = droppedAsset(e, PIXEL_DROPS);
+    if (!found) return;
+    const { asset } = found;
+    const [cx, cy] = [e.clientX, e.clientY];
+    try {
+      if (asset.kind === "palette") {
+        const [palette] = parsePalettesFile(new TextEncoder().encode(`[${new TextDecoder().decode(asset.bytes)}]`));
+        if (!palette) return;
+        const existing = usePixel.getState().projectPalettes;
+        let id = palette.id;
+        for (let n = 2; existing.some((p) => p.id === id); n++) id = `${palette.id}_${n}`;
+        const next = [...existing, { ...palette, id }];
+        usePixel.getState().set({ projectPalettes: next, paletteId: id });
+        savePalettes(next);
+        toast.success(t("library.dropped", { name: palette.name }));
+        return;
+      }
+      await loadEngine();
+      const current = editorRef.current;
+      const renderer = current?.renderer;
+      if (current && renderer) {
+        const doc = PixelDoc.load(asset.bytes);
+        let png: Uint8Array;
+        let size: { width: number; height: number };
+        try {
+          size = doc.state();
+          png = doc.exportPng(1);
+        } finally {
+          doc.free();
+        }
+        const rect = renderer.canvas.getBoundingClientRect();
+        const [x, y] = renderer.toDoc(cx - rect.left, cy - rect.top);
+        current.act((d) => d.importPngLayer(asset.name, png, x - Math.floor(size.width / 2), y - Math.floor(size.height / 2)));
+        return;
+      }
+      let name = asset.name;
+      for (let n = 2; taken.some((x) => x.toLowerCase() === name.toLowerCase()); n++) name = `${asset.name} ${n}`;
+      await replace(new Editor(project.path, dir, name, PixelDoc.load(asset.bytes), report, true));
+      toast.success(t("library.dropped", { name }));
+    } catch (err) {
+      fail(err);
+    }
+  };
+
   // Editor hotkeys. `code` keeps them working on any keyboard layout.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -334,9 +383,16 @@ export function PixelEditor({ project, kind }: { project: ProjectInfo; kind: Spr
 
         <main
           className="flex min-h-0 min-w-0 flex-col"
-          onDragOver={(e) => e.preventDefault()}
+          onDragOver={(e) => {
+            e.preventDefault();
+            if (draggedKind(e, PIXEL_DROPS)) e.dataTransfer.dropEffect = "copy";
+          }}
           onDrop={(e) => {
             e.preventDefault();
+            if (draggedKind(e, PIXEL_DROPS)) {
+              void dropAsset(e);
+              return;
+            }
             const file = [...e.dataTransfer.files].find((f) => /\.png$/i.test(f.name));
             if (file) {
               importAs.current = "sprite";

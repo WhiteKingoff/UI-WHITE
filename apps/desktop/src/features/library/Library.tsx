@@ -20,6 +20,7 @@ import { PALETTES_FILE } from "@/features/pixel/palettes";
 import { api, errorText, type ProjectInfo } from "@/lib/ipc";
 import { slugify } from "@/lib/targets";
 import { cn } from "@/lib/utils";
+import { useLibrary } from "./store";
 
 const PACKS_DIR = "packs";
 const SPRITE_DIRS = { texture: "sprites/textures", icon: "sprites/icons" } as const;
@@ -373,6 +374,8 @@ export function LibraryDialog({ project }: { project: ProjectInfo }) {
       for (const p of old) if (p.preview) URL.revokeObjectURL(p.preview);
       return read.filter((p) => p !== null);
     });
+    // The shelf shows the same packs.
+    if (useLibrary.getState().loaded) void useLibrary.getState().reload();
   }, []);
 
   useEffect(() => {

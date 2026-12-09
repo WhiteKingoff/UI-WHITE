@@ -242,6 +242,18 @@ fn free_name(kind: Kind, name: &str, taken: &[String]) -> String {
         .unwrap()
 }
 
+/// The named assets only, plus the background textures (from the pack) of the chosen menus.
+pub fn subset(pack: &Pack, only: &[(Kind, String)]) -> Pack {
+    let mut keep: Vec<(Kind, String)> = only.to_vec();
+    for asset in pack.assets.iter().filter(|a| a.kind == Kind::Menu && only.iter().any(|(k, n)| *k == Kind::Menu && *n == a.name)) {
+        if let Some(bg) = serde_json::from_slice::<Menu>(&asset.bytes).ok().and_then(|m| m.background) {
+            keep.push((Kind::Texture, bg));
+        }
+    }
+    let assets = pack.assets.iter().filter(|a| keep.iter().any(|(k, n)| *k == a.kind && *n == a.name)).cloned().collect();
+    Pack { manifest: pack.manifest.clone(), preview: None, assets }
+}
+
 /// Plans an install: free names for everything, and menus rewritten to match.
 pub fn install(pack: &Pack, taken: &Taken) -> Result<Install, LibraryError> {
     let none = Vec::new();
@@ -366,6 +378,18 @@ mod tests {
         assert_eq!((confirm.background.as_deref(), confirm.items[0].actions.left[0].value.as_str()), (Some("elsewhere"), "hub"));
         assert_eq!(out.palettes[0]["id"], "warm_2");
         assert_eq!(out.palettes[0]["name"], "Warm");
+    }
+
+    #[test]
+    fn a_menu_alone_brings_its_background() {
+        let pack = read(&sample()).unwrap();
+        let part = subset(&pack, &[(Kind::Menu, "shop".into())]);
+        assert_eq!(part.assets.iter().map(|a| (a.kind, a.name.as_str())).collect::<Vec<_>>(), [(Kind::Texture, "Фон магазина"), (Kind::Menu, "shop")]);
+        let part = subset(&pack, &[(Kind::Icon, "coin".into())]);
+        assert_eq!(part.assets.len(), 1);
+        let out = install(&subset(&pack, &[(Kind::Menu, "confirm".into())]), &Taken::new()).unwrap();
+        // Its background is not in the pack, so nothing else comes along.
+        assert_eq!(out.files.iter().map(|(p, _)| p.as_str()).collect::<Vec<_>>(), ["menus/confirm.json"]);
     }
 
     #[test]
