@@ -186,7 +186,8 @@ fn menu_file(menu: &Menu, title: &str, component: bool) -> String {
                 for (click, actions) in item.actions.each() {
                     if !actions.is_empty() {
                         y.list(click_key(click), actions.iter().map(action));
-                        requirement(y, requirement_key(click), &item.click, &item.deny);
+                        let gate = item.gates.of(click);
+                        requirement(y, requirement_key(click), &gate.conditions, &gate.deny);
                     }
                 }
             });
@@ -210,7 +211,7 @@ fn config_snippet(menus: &[Menu]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nx_ir::Actions;
+    use nx_ir::{Actions, Gate, Gates};
 
     fn sample() -> Menu {
         Menu {
@@ -311,14 +312,24 @@ items:
             id: "gift".into(),
             slots: vec![4],
             priority: 1,
-            click: vec![
-                cond(ConditionKind::Permission, "daily.use", Compare::Is, "", false),
-                cond(ConditionKind::Money, "100", Compare::Is, "", false),
-                cond(ConditionKind::Money, "%price%", Compare::Is, "", true),
-                cond(ConditionKind::Levels, "3", Compare::Is, "", false),
-            ],
-            deny: vec![Action { kind: ActionKind::Message, value: "&cNot yet".into() }],
-            actions: Actions { left: vec![Action { kind: ActionKind::Close, value: String::new() }], ..Actions::default() },
+            gates: Gates {
+                left: Gate {
+                    conditions: vec![
+                        cond(ConditionKind::Permission, "daily.use", Compare::Is, "", false),
+                        cond(ConditionKind::Money, "100", Compare::Is, "", false),
+                        cond(ConditionKind::Money, "%price%", Compare::Is, "", true),
+                        cond(ConditionKind::Levels, "3", Compare::Is, "", false),
+                    ],
+                    deny: vec![Action { kind: ActionKind::Message, value: "&cNot yet".into() }],
+                },
+                // Only the left click is guarded: the right one must come out bare.
+                ..Gates::default()
+            },
+            actions: Actions {
+                left: vec![Action { kind: ActionKind::Close, value: String::new() }],
+                right: vec![Action { kind: ActionKind::Refresh, value: String::new() }],
+                ..Actions::default()
+            },
             ..Item::default()
         };
         let alone = Item { id: "alone".into(), slots: vec![0], priority: 7, ..Item::default() };
@@ -363,6 +374,8 @@ items:
           level: true
       deny_commands:
         - '[message] &cNot yet'
+    right_click_commands:
+      - '[refresh]'
   'alone':
     material: STONE
     slot: 0

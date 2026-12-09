@@ -70,10 +70,8 @@ pub struct Item {
     pub priority: u32,
     /// The item is shown only while all of these hold.
     pub view: Vec<Condition>,
-    /// Clicks do something only while all of these hold.
-    pub click: Vec<Condition>,
-    /// Run instead of the click actions when a click condition fails.
-    pub deny: Vec<Action>,
+    /// What each kind of click requires before its actions run.
+    pub gates: Gates,
     /// Keep placeholders in the name and lore fresh while the menu is open.
     pub update: bool,
 }
@@ -93,8 +91,7 @@ impl Default for Item {
             actions: Actions::default(),
             priority: 0,
             view: Vec::new(),
-            click: Vec::new(),
-            deny: Vec::new(),
+            gates: Gates::default(),
             update: false,
         }
     }
@@ -120,6 +117,39 @@ impl Actions {
             ("shiftRight", &self.shift_right),
             ("middle", &self.middle),
         ]
+    }
+}
+
+/// The conditions of one kind of click.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Gate {
+    /// The click's actions run only while all of these hold.
+    pub conditions: Vec<Condition>,
+    /// Run instead of the actions when a condition fails.
+    pub deny: Vec<Action>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Gates {
+    pub left: Gate,
+    pub right: Gate,
+    pub shift_left: Gate,
+    pub shift_right: Gate,
+    pub middle: Gate,
+}
+
+impl Gates {
+    /// The gate of a click kind named as in [`Actions::each`].
+    pub fn of(&self, click: &str) -> &Gate {
+        match click {
+            "left" => &self.left,
+            "right" => &self.right,
+            "shiftLeft" => &self.shift_left,
+            "shiftRight" => &self.shift_right,
+            _ => &self.middle,
+        }
     }
 }
 
@@ -266,10 +296,11 @@ pub fn validate(menu: &Menu) -> Vec<Warning> {
                 }
             }
         }
-        if item.deny.iter().any(|a| a.kind.needs_value() && a.value.trim().is_empty()) {
+        let gates = item.actions.each().map(|(click, actions)| (item.gates.of(click), actions));
+        if gates.iter().any(|(g, _)| g.deny.iter().any(|a| a.kind.needs_value() && a.value.trim().is_empty())) {
             warn("emptyAction", Some(item), "deny".to_string());
         }
-        for condition in item.view.iter().chain(&item.click) {
+        for condition in item.view.iter().chain(gates.iter().flat_map(|(g, _)| &g.conditions)) {
             let value = condition.value.trim();
             let amount = matches!(condition.kind, ConditionKind::Money | ConditionKind::Levels);
             if value.is_empty() {
@@ -279,7 +310,7 @@ pub fn validate(menu: &Menu) -> Vec<Warning> {
             }
         }
         // Plugins check click conditions only when the click does something.
-        if !item.click.is_empty() && item.actions.each().iter().all(|(_, a)| a.is_empty()) {
+        if gates.iter().any(|(g, actions)| !g.conditions.is_empty() && actions.is_empty()) {
             warn("conditionWithoutActions", Some(item), String::new());
         }
     }
@@ -337,7 +368,7 @@ mod tests {
         assert_eq!(codes(&menu), ["hidesOthers"]);
 
         menu.items[0].view = vec![has(" "), Condition { kind: ConditionKind::Money, value: "lots".into(), ..Condition::default() }, Condition { kind: ConditionKind::Levels, value: "%lvl%".into(), ..Condition::default() }];
-        menu.items[1].click = vec![has("shop.buy")];
+        menu.items[1].gates.right.conditions = vec![has("shop.buy")];
         assert_eq!(codes(&menu), ["emptyCondition", "badCondition", "conditionWithoutActions"]);
     }
 

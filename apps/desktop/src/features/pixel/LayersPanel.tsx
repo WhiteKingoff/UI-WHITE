@@ -1,10 +1,29 @@
 import { ArrowDown, ArrowUp, Copy, Eye, EyeOff, ImagePlus, Lock, LockOpen, Merge, Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { IconButton, PanelTitle, Track } from "./controls";
 import { useEditor } from "./editor";
 import { usePixel } from "./store";
+
+/** What is on the layer, small. Redrawn whenever the sprite changes. */
+function LayerThumb({ index, revision }: { index: number; revision: number }) {
+  const editor = useEditor();
+  const canvas = useRef<HTMLCanvasElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the revision is what says the pixels changed
+  useEffect(() => {
+    const thumb = editor.doc.layerThumbnail(index, 24);
+    if (!canvas.current || !thumb) return;
+    canvas.current.width = thumb.width;
+    canvas.current.height = thumb.height;
+    canvas.current.getContext("2d")?.putImageData(new ImageData(new Uint8ClampedArray(thumb.rgba), thumb.width, thumb.height), 0, 0);
+  }, [editor, index, revision]);
+  return (
+    <span className="grid size-6 shrink-0 place-items-center overflow-hidden rounded-sm border bg-muted/60">
+      <canvas ref={canvas} className="size-full object-contain [image-rendering:pixelated]" />
+    </span>
+  );
+}
 
 export function LayersPanel({ onImportLayer }: { onImportLayer(): void }) {
   const { t } = useTranslation();
@@ -84,6 +103,7 @@ export function LayersPanel({ onImportLayer }: { onImportLayer(): void }) {
               >
                 {layer.visible ? <Eye /> : <EyeOff className="opacity-50" />}
               </IconButton>
+              <LayerThumb index={index} revision={doc.revision} />
               {renaming === layer.id ? (
                 <input
                   autoFocus

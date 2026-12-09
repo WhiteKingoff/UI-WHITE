@@ -38,6 +38,7 @@ interface Wasm {
   nx_select_clear(id: number): number;
   nx_selection_revision(id: number): number;
   nx_selection(id: number): number;
+  nx_layer_thumbnail(id: number, index: number, max: number): number;
   nx_paste(id: number, x: number, y: number, w: number, h: number, ptr: number, len: number): number;
   nx_turn(id: number, turn: number): number;
   nx_scale_to(id: number, x: number, y: number, w: number, h: number): number;
@@ -248,6 +249,12 @@ export class PixelDoc {
   }
   get selectionRevision(): number {
     return w().nx_selection_revision(this.id);
+  }
+  /** A small copy of one layer, at most `max` pixels on its longer side. */
+  layerThumbnail(index: number, max: number): { width: number; height: number; rgba: Uint8Array } | null {
+    if (w().nx_layer_thumbnail(this.id, index, max) !== 0) return null;
+    const bytes = takeResult();
+    return { width: bytes[0], height: bytes[1], rgba: bytes.subarray(2) };
   }
   /** Draws an RGBA image over the active layer, inside the selection only. */
   paste(x: number, y: number, width: number, height: number, rgba: Uint8Array) {

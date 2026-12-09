@@ -28,6 +28,21 @@ export interface Condition {
   negate: boolean;
 }
 
+/** The conditions of one kind of click. */
+export interface Gate {
+  conditions: Condition[];
+  /** Run instead of the click's actions when a condition fails. */
+  deny: Action[];
+}
+
+export const emptyGates = (): Record<Click, Gate> => ({
+  left: { conditions: [], deny: [] },
+  right: { conditions: [], deny: [] },
+  shiftLeft: { conditions: [], deny: [] },
+  shiftRight: { conditions: [], deny: [] },
+  middle: { conditions: [], deny: [] },
+});
+
 export const newCondition = (): Condition => ({ type: "permission", value: "", compare: "is", other: "", negate: false });
 
 export interface Item {
@@ -44,9 +59,8 @@ export interface Item {
   /** Among items sharing a slot the lowest number is tried first. */
   priority: number;
   view: Condition[];
-  click: Condition[];
-  /** Run instead of the click actions when a click condition fails. */
-  deny: Action[];
+  /** What each kind of click requires before its actions run. */
+  gates: Record<Click, Gate>;
   update: boolean;
 }
 
@@ -75,7 +89,7 @@ export function newMenu(id: string, title: string): Menu {
 export function newItem(menu: Menu, slot: number, material = "minecraft:stone"): Item {
   let n = menu.items.length + 1;
   while (menu.items.some((i) => i.id === `item_${n}`)) n++;
-  return { id: `item_${n}`, slots: [slot], material, amount: 1, name: "", lore: [], modelData: null, glow: false, head: "", actions: emptyActions(), priority: 0, view: [], click: [], deny: [], update: false };
+  return { id: `item_${n}`, slots: [slot], material, amount: 1, name: "", lore: [], modelData: null, glow: false, head: "", actions: emptyActions(), priority: 0, view: [], gates: emptyGates(), update: false };
 }
 
 /** Fills in anything missing so files from older or hand-edited sources still open. */
@@ -86,12 +100,19 @@ export function normalizeMenu(raw: Partial<Menu>, id: string): Menu {
     ...raw,
     id,
     schemaVersion: 1,
-    items: (raw.items ?? []).map((item, i) => ({
-      ...newItem(base, 0),
-      ...item,
-      id: item.id || `item_${i + 1}`,
-      actions: { ...emptyActions(), ...item.actions },
-    })),
+    items: (raw.items ?? []).map((item, i) => {
+      // Files from before clicks had their own conditions: one list for every click.
+      const { click, deny, ...rest } = item as Item & { click?: Condition[]; deny?: Action[] };
+      const gates = emptyGates();
+      for (const c of CLICKS) gates[c] = { ...(click?.length ? { conditions: click, deny: deny ?? [] } : gates[c]), ...rest.gates?.[c] };
+      return {
+        ...newItem(base, 0),
+        ...rest,
+        id: rest.id || `item_${i + 1}`,
+        actions: { ...emptyActions(), ...rest.actions },
+        gates,
+      };
+    }),
   };
 }
 

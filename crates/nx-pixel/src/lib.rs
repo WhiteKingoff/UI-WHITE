@@ -464,6 +464,26 @@ impl Document {
         Ok(())
     }
 
+    /// A small copy of one layer for the layer list: at most `max` pixels on
+    /// its longer side, sampled without smoothing. Returns width, height, RGBA.
+    pub fn layer_thumbnail(&self, index: usize, max: u32) -> Option<(u32, u32, Vec<u8>)> {
+        let layer = self.layers.get(index)?;
+        let max = max.max(1);
+        let longer = self.width.max(self.height);
+        let (tw, th) = if longer <= max { (self.width, self.height) } else { ((self.width * max / longer).max(1), (self.height * max / longer).max(1)) };
+        let mut out = Vec::with_capacity((tw * th * 4) as usize);
+        for y in 0..th {
+            for x in 0..tw {
+                // The pixel under the centre of each thumbnail pixel.
+                let sx = ((2 * x + 1) * self.width / (2 * tw)) as usize;
+                let sy = ((2 * y + 1) * self.height / (2 * th)) as usize;
+                let i = (sy * self.width as usize + sx) * 4;
+                out.extend_from_slice(&layer.pixels[i..i + 4]);
+            }
+        }
+        Some((tw, th, out))
+    }
+
     // ---- undo / redo -----------------------------------------------------
 
     fn layer_index_by_id(&self, id: u32) -> Option<usize> {

@@ -145,7 +145,9 @@ function Chain({ actions, menus, onChange }: { actions: Action[]; menus: string[
 
 function ClickFlow({ item, click, menus, onChange }: { item: Item; click: Click; menus: string[]; onChange(patch: Partial<Item>): void }) {
   const { t } = useTranslation();
-  const guarded = item.click.length > 0;
+  const gate = item.gates[click];
+  const setGate = (patch: Partial<typeof gate>) => onChange({ gates: { ...item.gates, [click]: { ...gate, ...patch } } });
+  const guarded = gate.conditions.length > 0;
   return (
     <div className="flex items-start">
       <div className="flex flex-col items-center">
@@ -155,12 +157,12 @@ function ClickFlow({ item, click, menus, onChange }: { item: Item; click: Click;
           <div className={cn(NODE, "overflow-hidden")}>
             <div className="grid gap-2 px-3 py-2">
               <span className="font-mono text-[13px] font-semibold text-orange-400">◆ {t("menu.flowConditions")}</span>
-              <ConditionList conditions={item.click} onChange={(list) => onChange({ click: list })} />
+              <ConditionList conditions={gate.conditions} onChange={(conditions) => setGate({ conditions })} />
             </div>
             <div className="border-t border-emerald-500/30 bg-emerald-500/15 py-1 text-center font-mono text-[11px] font-semibold tracking-wider text-emerald-400">PASS ▾</div>
           </div>
         ) : (
-          <AddBlock label={t("menu.conditionAdd")} onClick={() => onChange({ click: [newCondition()] })} />
+          <AddBlock label={t("menu.conditionAdd")} onClick={() => setGate({ conditions: [newCondition()] })} />
         )}
         <Wire />
         <Chain actions={item.actions[click]} menus={menus} onChange={(list) => onChange({ actions: { ...item.actions, [click]: list } })} />
@@ -172,7 +174,7 @@ function ClickFlow({ item, click, menus, onChange }: { item: Item; click: Click;
             <span className="h-px w-8 bg-orange-500" />
           </div>
           <div className="pt-12">
-            <Chain actions={item.deny} menus={menus} onChange={(deny) => onChange({ deny })} />
+            <Chain actions={gate.deny} menus={menus} onChange={(deny) => setGate({ deny })} />
           </div>
         </>
       )}
@@ -259,7 +261,7 @@ export function FlowPanel({
 
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border bg-card/60">
-      <div role="tablist" className="flex shrink-0 gap-0.5 overflow-x-auto border-b px-2">
+      <div role="tablist" className="flex shrink-0 gap-0.5 overflow-x-auto border-b px-2 [scrollbar-width:none]">
         {TABS.map((id) => (
           <button
             key={id}

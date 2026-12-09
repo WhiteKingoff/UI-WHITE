@@ -603,3 +603,16 @@ pub extern "C" fn nx_turn(id: i32, turn: u32) -> i32 {
 pub extern "C" fn nx_scale_to(id: i32, x: i32, y: i32, w: i32, h: i32) -> i32 {
     status(id, |doc, _| doc.scale_to(Rect::new(x, y, w, h)).map(|_| ()))
 }
+
+/// Small copy of a layer for the layer list. Result buffer: width, height
+/// (one byte each, so `max` is at most 255), then RGBA rows.
+#[no_mangle]
+pub extern "C" fn nx_layer_thumbnail(id: i32, index: u32, max: u32) -> i32 {
+    with_doc(id, ERR_BAD_HANDLE, |doc, st| match doc.layer_thumbnail(index as usize, max.min(255)) {
+        Some((w, h, rgba)) => {
+            *st.result = [&[w as u8, h as u8][..], &rgba].concat();
+            0
+        }
+        None => ERR_BAD_ARG,
+    })
+}

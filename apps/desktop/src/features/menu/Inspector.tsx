@@ -260,6 +260,8 @@ export function ItemInspector({
 }) {
   const { t } = useTranslation();
   const [click, setClick] = useState<Click>("left");
+  const gate = item.gates[click];
+  const setGate = (patch: Partial<typeof gate>) => onChange({ gates: { ...item.gates, [click]: { ...gate, ...patch } } });
   const [picking, setPicking] = useState(false);
   const hasIcon = useHasIcon(item.material);
   const isHead = item.material.replace(/^minecraft:/, "") === "player_head";
@@ -420,6 +422,7 @@ export function ItemInspector({
       </div>
 
       <PanelTitle>{t("menu.clicks")}</PanelTitle>
+      {/* The click picked here also decides whose conditions are shown below. */}
       <div className="grid gap-2 p-3">
         <div className="flex flex-wrap gap-1">
           {CLICKS.map((c) => (
@@ -441,14 +444,16 @@ export function ItemInspector({
         <ActionList actions={item.actions[click]} menus={menus} onChange={(list) => onChange({ actions: { ...item.actions, [click]: list } })} />
       </div>
 
-      <PanelTitle>{t("menu.clickConditions")}</PanelTitle>
+      <PanelTitle>
+        {t("menu.clickConditions")} · {t(`menu.click.${click}`)}
+      </PanelTitle>
       <div className="grid gap-2 p-3">
-        <ConditionList conditions={item.click} onChange={(list) => onChange({ click: list })} />
+        <ConditionList conditions={gate.conditions} onChange={(conditions) => setGate({ conditions })} />
         <span className="text-[11px] leading-snug text-muted-foreground/80">{t("menu.clickConditionsHint")}</span>
-        {item.click.length > 0 && (
+        {gate.conditions.length > 0 && (
           <>
             <span className="text-xs text-muted-foreground">{t("menu.deny")}</span>
-            <ActionList actions={item.deny} menus={menus} onChange={(deny) => onChange({ deny })} />
+            <ActionList actions={gate.deny} menus={menus} onChange={(deny) => setGate({ deny })} />
           </>
         )}
       </div>
