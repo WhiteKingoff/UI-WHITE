@@ -6,6 +6,7 @@ import { Logo } from "@/app/Logo";
 import { Preferences } from "@/app/Preferences";
 import { MODES, useApp } from "@/app/store";
 import { Button } from "@/components/ui/button";
+import { MenuEditor } from "@/features/menu/MenuEditor";
 import { PixelEditor } from "@/features/pixel/PixelEditor";
 import type { ProjectInfo } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
@@ -76,6 +77,8 @@ export function Workspace({ project }: { project: ProjectInfo }) {
       {mode === "textures" || mode === "icons" ? (
         // Keyed so switching project or kind starts a clean editor.
         <PixelEditor key={`${project.path}|${mode}`} project={project} kind={mode} />
+      ) : mode === "menus" ? (
+        <MenuEditor key={project.path} project={project} />
       ) : (
         <main className="canvas-backdrop relative grid min-w-0 place-items-center overflow-hidden">
           <AnimatePresence mode="wait">

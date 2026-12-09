@@ -1,0 +1,443 @@
+import { FileOutput, LayoutGrid, Plus, Redo2, Trash2, Undo2 } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
+import { formatHotkey } from "@/app/commands";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { IconButton, PanelTitle } from "@/features/pixel/controls";
+import { EngineError, EXPORT_TARGET, type ExportResult, exportMenus, loadEngine, spriteToPng } from "@/features/pixel/engine";
+import { api, errorText, type ProjectInfo } from "@/lib/ipc";
+import { slugify } from "@/lib/targets";
+import { cn } from "@/lib/utils";
+import { ExportDialog } from "./ExportDialog";
+import { ItemInspector, MenuSettings } from "./Inspector";
+import { MenuCanvas } from "./MenuCanvas";
+import { clearSlot, itemAt, type Menu, MENUS_DIR, moveSlot, newItem, newMenu, parseMenu, serializeMenu, setRows, toggleSlot, updateItem } from "./model";
+
+const SAVE_DELAY_MS = 600;
+const HISTORY_LIMIT = 100;
+const isMac = navigator.platform.toLowerCase().includes("mac");
+const menuPath = (id: string) => `${MENUS_DIR}/${id}.json`;
+const stem = (file: string) => file.replace(/\.[^.]+$/, "");
+
+function NewMenuDialog({
+  open,
+  taken,
+  onOpenChange,
+  onCreate,
+}: {
+  open: boolean;
+  taken: string[];
+  onOpenChange(open: boolean): void;
+  onCreate(id: string, title: string): void;
+}) {
+  const { t } = useTranslation();
+  const [name, setName] = useState("");
+  useEffect(() => {
+    if (open) setName("");
+  }, [open]);
+  const id = slugify(name, "");
+  const exists = taken.includes(id);
+  const valid = id.length > 0 && id.length <= 48 && !exists;
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <form
+          className="grid gap-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (valid) onCreate(id, name.trim());
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>{t("menu.new")}</DialogTitle>
+            <DialogDescription>{t("menu.newHint")}</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-1.5">
+            <Label htmlFor="menu-name">{t("newProject.name")}</Label>
+            <Input id="menu-name" autoFocus value={name} maxLength={48} placeholder="Daily rewards" onChange={(e) => setName(e.target.value)} />
+            <p className={cn("font-mono text-xs", exists ? "text-destructive" : "text-muted-foreground")}>
+              {exists ? t("pixel.nameTaken") : id ? `${MENUS_DIR}/${id}.json · /${id}` : t("menu.idHint")}
+            </p>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
+              {t("newProject.cancel")}
+            </Button>
+            <Button type="submit" disabled={!valid}>
+              {t("newProject.create")}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function MenuEditor({ project }: { project: ProjectInfo }) {
+  const { t } = useTranslation();
+  const [ids, setIds] = useState<string[]>([]);
+  const [textures, setTextures] = useState<string[]>([]);
+  const [menu, setMenu] = useState<Menu | null>(null);
+  const [selected, setSelected] = useState<number | null>(null);
+  const [history, setHistory] = useState<{ undo: Menu[]; redo: Menu[] }>({ undo: [], redo: [] });
+  const [saved, setSaved] = useState(true);
+  const [loading, setLoading] = useState(true);
+  const [newOpen, setNewOpen] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [background, setBackground] = useState<string | null>(null);
+  const [exported, setExported] = useState<ExportResult | null>(null);
+
+  // What is on screen vs. what is on disk; a ref so saving never races with typing.
+  const live = useRef<{ menu: Menu | null; written: Menu | null; timer: number }>({ menu: null, written: null, timer: 0 });
+  const fail = useCallback((e: unknown) => toast.error(e instanceof EngineError ? t(`pixel.errors.${e.key}`) : errorText(e)), [t]);
+
+  const flush = useCallback(async () => {
+    const state = live.current;
+    window.clearTimeout(state.timer);
+    const current = state.menu;
+    if (!current || current === state.written) return;
+    try {
+      await api.writeFile(project.path, menuPath(current.id), serializeMenu(current));
+      state.written = current;
+      if (live.current.menu === current) setSaved(true);
+    } catch (e) {
+      fail(e);
+    }
+  }, [project.path, fail]);
+
+  const show = useCallback((next: Menu | null) => {
+    live.current.menu = next;
+    setMenu(next);
+  }, []);
+
+  const scheduleSave = useCallback(() => {
+    setSaved(false);
+    window.clearTimeout(live.current.timer);
+    live.current.timer = window.setTimeout(() => void flush(), SAVE_DELAY_MS);
+  }, [flush]);
+
+  /** Applies an edit: undoable, autosaved. */
+  const commit = useCallback(
+    (next: Menu) => {
+      const prev = live.current.menu;
+      if (!prev || next === prev) return;
+      setHistory((h) => ({ undo: [...h.undo.slice(-HISTORY_LIMIT + 1), prev], redo: [] }));
+      show(next);
+      scheduleSave();
+    },
+    [show, scheduleSave],
+  );
+
+  const travel = useCallback(
+    (direction: "undo" | "redo") => {
+      const current = live.current.menu;
+      const other = direction === "undo" ? "redo" : "undo";
+      const stack = history[direction];
+      if (!current || stack.length === 0) return;
+      setHistory({ ...history, [direction]: stack.slice(0, -1), [other]: [...history[other], current] });
+      show(stack[stack.length - 1]);
+      scheduleSave();
+    },
+    [history, show, scheduleSave],
+  );
+
+  /** Menu ids, most recently edited first. */
+  const refresh = useCallback(async () => {
+    const list = (await api.listFiles(project.path, MENUS_DIR)).filter((f) => f.name.endsWith(".json")).map((f) => stem(f.name));
+    setIds([...list].sort());
+    return list;
+  }, [project.path]);
+
+  const adopt = useCallback(
+    (loaded: Menu) => {
+      live.current.written = loaded;
+      show(loaded);
+      setHistory({ undo: [], redo: [] });
+      setSelected(null);
+      setSaved(true);
+    },
+    [show],
+  );
+
+  const open = useCallback(
+    async (id: string) => {
+      if (live.current.menu?.id === id) return;
+      try {
+        await flush();
+        adopt(parseMenu(await api.readFile(project.path, menuPath(id)), id));
+      } catch (e) {
+        fail(e);
+      }
+    },
+    [project.path, flush, adopt, fail],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const [list, sprites] = await Promise.all([refresh(), api.listFiles(project.path, "sprites/textures")]);
+        if (cancelled) return;
+        setTextures(
+          sprites
+            .filter((f) => f.name.toLowerCase().endsWith(".nxs"))
+            .map((f) => stem(f.name))
+            .sort(),
+        );
+        if (list.length > 0) await open(list[0]);
+      } catch (e) {
+        if (!cancelled) fail(e);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+      void flush();
+    };
+    // Runs once per mount; the parent remounts this component per project.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Background texture → image URL.
+  const backgroundName = menu?.background ?? null;
+  useEffect(() => {
+    if (!backgroundName) {
+      setBackground(null);
+      return;
+    }
+    let url: string | null = null;
+    let cancelled = false;
+    (async () => {
+      try {
+        await loadEngine();
+        const png = spriteToPng(await api.readFile(project.path, `sprites/textures/${backgroundName}.nxs`));
+        if (cancelled) return;
+        url = URL.createObjectURL(new Blob([png.slice()], { type: "image/png" }));
+        setBackground(url);
+      } catch {
+        // A missing texture falls back to the vanilla look; the inspector still shows its name.
+        if (!cancelled) setBackground(null);
+      }
+    })();
+    return () => {
+      cancelled = true;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [backgroundName, project.path]);
+
+  const create = async (id: string, title: string) => {
+    try {
+      await flush();
+      const created = newMenu(id, title);
+      await api.writeFile(project.path, menuPath(id), serializeMenu(created));
+      adopt(created);
+      setNewOpen(false);
+      await refresh();
+    } catch (e) {
+      fail(e);
+    }
+  };
+
+  const remove = async (id: string) => {
+    try {
+      if (live.current.menu?.id === id) {
+        window.clearTimeout(live.current.timer);
+        live.current.written = null;
+        show(null);
+      }
+      await api.deleteFile(project.path, menuPath(id));
+      const list = await refresh();
+      if (!live.current.menu && list.length > 0) await open(list[0]);
+    } catch (e) {
+      fail(e);
+    }
+  };
+
+  const runExport = async () => {
+    try {
+      await flush();
+      await loadEngine();
+      const menus = await Promise.all(ids.map(async (id) => parseMenu(await api.readFile(project.path, menuPath(id)), id)));
+      setExported(exportMenus(EXPORT_TARGET.deluxemenus, menus));
+    } catch (e) {
+      fail(e);
+    }
+  };
+
+  const item = menu && selected !== null ? itemAt(menu, selected) : undefined;
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target;
+      if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+      const mod = isMac ? e.metaKey : e.ctrlKey;
+      const current = live.current.menu;
+      if (!current) return;
+      if (mod && e.code === "KeyZ") travel(e.shiftKey ? "redo" : "undo");
+      else if (mod && e.code === "KeyY") travel("redo");
+      else if (mod && e.code === "KeyS") void flush();
+      else if (!mod && (e.code === "Delete" || e.code === "Backspace") && selected !== null) commit(clearSlot(current, selected));
+      else if (!mod && e.code === "Escape") setSelected(null);
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [travel, flush, commit, selected]);
+
+  useEffect(() => {
+    if (!confirmDelete) return;
+    const timer = window.setTimeout(() => setConfirmDelete(null), 2500);
+    return () => window.clearTimeout(timer);
+  }, [confirmDelete]);
+
+  return (
+    <div className="grid h-full min-h-0 grid-cols-[13rem_minmax(0,1fr)_19rem]">
+      <aside className="flex min-h-0 flex-col border-r">
+        <PanelTitle
+          actions={
+            <IconButton title={t("menu.new")} onClick={() => setNewOpen(true)}>
+              <Plus />
+            </IconButton>
+          }
+        >
+          {t("modes.menus")}
+        </PanelTitle>
+        <ul className="min-h-0 flex-1 overflow-y-auto p-1">
+          {ids.map((id) => (
+            <li key={id} className={cn("group flex h-8 items-center rounded-md", id === menu?.id ? "bg-primary/15" : "hover:bg-muted")}>
+              <button
+                type="button"
+                className="flex h-full min-w-0 flex-1 items-center gap-1.5 px-2 text-left text-sm outline-none"
+                onClick={() => void open(id)}
+              >
+                <LayoutGrid className="size-3.5 shrink-0 text-muted-foreground" />
+                <span className="truncate font-mono text-xs">{id}</span>
+              </button>
+              {confirmDelete === id ? (
+                <button
+                  type="button"
+                  className="mr-1 h-6 rounded bg-destructive/20 px-1.5 text-xs font-medium text-destructive outline-none"
+                  onClick={() => {
+                    setConfirmDelete(null);
+                    void remove(id);
+                  }}
+                >
+                  {t("pixel.deleteConfirm")}
+                </button>
+              ) : (
+                <IconButton
+                  title={t("pixel.deleteSprite")}
+                  className="mr-0.5 size-6 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                  onClick={() => setConfirmDelete(id)}
+                >
+                  <Trash2 />
+                </IconButton>
+              )}
+            </li>
+          ))}
+        </ul>
+      </aside>
+
+      <main className="flex min-h-0 min-w-0 flex-col">
+        {menu ? (
+          <>
+            <div className="flex h-10 shrink-0 items-center gap-1 border-b px-2">
+              <IconButton
+                title={`${t("pixel.undo")} (${formatHotkey("mod+z")})`}
+                disabled={history.undo.length === 0}
+                onClick={() => travel("undo")}
+              >
+                <Undo2 />
+              </IconButton>
+              <IconButton
+                title={`${t("pixel.redo")} (${formatHotkey("mod+shift+z")})`}
+                disabled={history.redo.length === 0}
+                onClick={() => travel("redo")}
+              >
+                <Redo2 />
+              </IconButton>
+              <span className="ml-2 truncate font-mono text-xs text-muted-foreground">
+                {menu.id} · {menu.rows * 9} · {saved ? t("pixel.saved") : t("pixel.unsaved")}
+              </span>
+              <div className="flex-1" />
+              <Button size="sm" onClick={() => void runExport()}>
+                <FileOutput data-icon="inline-start" />
+                {t("menu.export")}
+              </Button>
+            </div>
+            <div
+              className="canvas-backdrop grid min-h-0 flex-1 place-items-center overflow-auto p-6"
+              onPointerDown={(e) => e.target === e.currentTarget && setSelected(null)}
+            >
+              <MenuCanvas
+                menu={menu}
+                background={background}
+                selected={selected}
+                onSelect={setSelected}
+                onCreate={(slot) => {
+                  commit({ ...menu, items: [...menu.items, newItem(menu, slot)] });
+                  setSelected(slot);
+                }}
+                onMove={(from, to) => commit(moveSlot(menu, from, to))}
+                onToggle={(slot) => item && commit(toggleSlot(menu, item.id, slot))}
+              />
+            </div>
+          </>
+        ) : (
+          <div className="canvas-backdrop grid flex-1 place-items-center">
+            {!loading && (
+              <div className="max-w-sm rounded-xl border bg-card/90 p-6 text-center shadow-sm backdrop-blur">
+                <p className="font-medium">{t("menu.emptyTitle")}</p>
+                <p className="mt-1 text-sm text-muted-foreground">{t("menu.emptyText")}</p>
+                <Button className="mt-4" onClick={() => setNewOpen(true)}>
+                  <Plus data-icon="inline-start" />
+                  {t("menu.new")}
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+      </main>
+
+      <aside className="min-h-0 overflow-y-auto border-l">
+        {menu &&
+          (item ? (
+            <ItemInspector
+              key={item.id}
+              item={item}
+              menus={ids.filter((id) => id !== menu.id)}
+              onChange={(patch) => commit(updateItem(menu, item.id, patch))}
+              onDelete={() => commit({ ...menu, items: menu.items.filter((i) => i.id !== item.id) })}
+            />
+          ) : (
+            <>
+              {selected !== null && (
+                <div className="border-b p-3">
+                  <Button className="w-full" variant="outline" onClick={() => commit({ ...menu, items: [...menu.items, newItem(menu, selected)] })}>
+                    <Plus data-icon="inline-start" />
+                    {t("menu.itemAdd", { slot: selected })}
+                  </Button>
+                </div>
+              )}
+              <MenuSettings
+                menu={menu}
+                textures={textures}
+                onChange={(patch) => commit({ ...menu, ...patch })}
+                onRows={(rows) => commit(setRows(menu, rows))}
+              />
+              <p className="px-3 pb-3 text-[11px] leading-snug text-muted-foreground">{t("menu.canvasHint")}</p>
+            </>
+          ))}
+      </aside>
+
+      <NewMenuDialog open={newOpen} taken={ids} onOpenChange={setNewOpen} onCreate={(id, title) => void create(id, title)} />
+      <ExportDialog project={project.path} result={exported} onClose={() => setExported(null)} />
+    </div>
+  );
+}

@@ -1,6 +1,6 @@
 [package]
 name = "nx-wasm"
-description = "WebAssembly C-ABI wrapper around nx-pixel (no wasm-bindgen: plain exports + shared memory)"
+description = "WebAssembly C-ABI wrapper around nx-pixel and nx-export (no wasm-bindgen: plain exports + shared memory)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -10,3 +10,6 @@ crate-type = ["cdylib"]
 
 [dependencies]
 nx-pixel = { path = "../nx-pixel" }
+nx-ir = { path = "../nx-ir" }
+nx-export = { path = "../nx-export" }
+serde_json.workspace = true

@@ -1,0 +1,10 @@
+[package]
+name = "nx-export"
+description = "Exporters from the neutral model to plugin configuration files"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+nx-ir = { path = "../nx-ir" }
+serde.workspace = true

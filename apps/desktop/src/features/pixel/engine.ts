@@ -41,6 +41,7 @@ interface Wasm {
   nx_layer_set_opacity(id: number, index: number, v: number): number;
   nx_layer_set_name(id: number, index: number, ptr: number, len: number): number;
   nx_layer_import_png(id: number, namePtr: number, nameLen: number, ptr: number, len: number): number;
+  nx_export(target: number, ptr: number, len: number): number;
 }
 
 let wasm: Wasm | null = null;
@@ -249,4 +250,37 @@ export class PixelDoc {
     check(w().nx_doc_export_png(this.id, scale));
     return takeResult();
   }
+}
+
+/** Flattened PNG of a saved sprite, without keeping a document open. */
+export function spriteToPng(nxs: Uint8Array): Uint8Array {
+  const doc = PixelDoc.load(nxs);
+  try {
+    return doc.exportPng(1);
+  } finally {
+    doc.free();
+  }
+}
+
+export interface ExportWarning {
+  /** Maps to an i18n message under `menu.warnings`. */
+  code: string;
+  menu: string;
+  item: string | null;
+  detail: string;
+}
+
+export interface ExportResult {
+  /** Paths are relative to the server folder. */
+  files: { path: string; content: string }[];
+  warnings: ExportWarning[];
+}
+
+/** Target codes of `nx_export`. */
+export const EXPORT_TARGET = { deluxemenus: 0 } as const;
+
+/** Runs a plugin exporter over menus in the neutral model (crates/nx-ir). */
+export function exportMenus(target: number, menus: unknown[]): ExportResult {
+  check(withBytes(encoder.encode(JSON.stringify(menus)), (p, n) => w().nx_export(target, p, n)));
+  return JSON.parse(decoder.decode(takeResult())) as ExportResult;
 }

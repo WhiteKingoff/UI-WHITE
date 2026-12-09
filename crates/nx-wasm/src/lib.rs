@@ -26,6 +26,7 @@ thread_local! {
 
 const ERR_BAD_HANDLE: i32 = 100;
 const ERR_BAD_ARG: i32 = 101;
+const ERR_BAD_JSON: i32 = 102;
 
 fn code(e: &PixelError) -> i32 {
     match e {
@@ -341,4 +342,25 @@ pub unsafe extern "C" fn nx_layer_import_png(
     let name = String::from_utf8_lossy(input(name_ptr, name_len)).into_owned();
     let bytes = input(ptr, len);
     status(id, |doc, _| doc.import_png_layer(&name, bytes).map(|_| ()))
+}
+
+// ---- export ---------------------------------------------------------------
+
+/// Exports menus for a target plugin. Input: a JSON array of menus (nx-ir).
+/// Result buffer: `{"files":[{"path","content"}],"warnings":[…]}`.
+/// Targets: 0 = DeluxeMenus.
+///
+/// # Safety
+/// See [`input`].
+#[no_mangle]
+pub unsafe extern "C" fn nx_export(target: i32, ptr: *const u8, len: usize) -> i32 {
+    let Ok(menus) = serde_json::from_slice::<Vec<nx_ir::Menu>>(input(ptr, len)) else {
+        return ERR_BAD_JSON;
+    };
+    let export = match target {
+        0 => nx_export::deluxemenus::export(&menus),
+        _ => return ERR_BAD_ARG,
+    };
+    STATE.with(|s| s.borrow_mut().result = serde_json::to_vec(&export).unwrap_or_default());
+    0
 }
