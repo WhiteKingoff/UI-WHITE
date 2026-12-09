@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { drawWorld, type World, WORLDS } from "@/features/menu/world";
 import { IconButton, PanelTitle } from "@/features/pixel/controls";
 import { firstToOpen, PresetsButton, PresetsIconButton } from "@/features/presets/PresetButtons";
-import { type DialogExportResult, EngineError, exportDialogs, loadEngine } from "@/features/pixel/engine";
+import { type DialogExportResult, type DialogPlugin, EngineError, exportDialogs, loadEngine } from "@/features/pixel/engine";
 import { api, errorText, type ProjectInfo } from "@/lib/ipc";
 import { slugify } from "@/lib/targets";
 import { cn } from "@/lib/utils";
@@ -96,6 +96,7 @@ export function DialogEditor({ project }: { project: ProjectInfo }) {
   const [play, setPlay] = useState(false);
   const [world, setWorld] = useState<World>("day");
   const [exported, setExported] = useState<DialogExportResult | null>(null);
+  const [plugin, setPlugin] = useState<DialogPlugin>(() => (project.manifest.targets.includes("dialogmaster") ? "dialogmaster" : "vanilla"));
   const worldUrl = useMemo(() => drawWorld(world), [world]);
 
   const live = useRef<{ dialog: Dialog | null; written: Dialog | null; timer: number }>({ dialog: null, written: null, timer: 0 });
@@ -242,12 +243,12 @@ export function DialogEditor({ project }: { project: ProjectInfo }) {
     }
   };
 
-  const runExport = async () => {
+  const runExport = async (to: DialogPlugin = plugin) => {
     try {
       await flush();
       await loadEngine();
       const all = await Promise.all(ids.map(async (id) => parseDialog(await api.readFile(project.path, dialogPath(id)), id)));
-      setExported(exportDialogs(project.manifest.namespace, project.manifest.mcVersion, all));
+      setExported(exportDialogs(to, project.manifest.namespace, project.manifest.mcVersion, all));
     } catch (e) {
       fail(e);
     }
@@ -484,7 +485,17 @@ export function DialogEditor({ project }: { project: ProjectInfo }) {
       </aside>
 
       <NewDialogDialog open={newOpen} taken={ids} onOpenChange={setNewOpen} onCreate={(id, kind) => void create(id, kind)} />
-      <DialogExportDialog project={project.path} namespace={project.manifest.namespace} result={exported} onClose={() => setExported(null)} />
+      <DialogExportDialog
+        project={project.path}
+        namespace={project.manifest.namespace}
+        result={exported}
+        plugin={plugin}
+        onPlugin={(next) => {
+          setPlugin(next);
+          void runExport(next);
+        }}
+        onClose={() => setExported(null)}
+      />
     </div>
   );
 }

@@ -6,6 +6,7 @@
 pub mod commandpanels;
 pub mod deluxemenus;
 pub mod dialog;
+pub mod dialogmaster;
 pub mod holo;
 pub mod hud;
 mod yaml;

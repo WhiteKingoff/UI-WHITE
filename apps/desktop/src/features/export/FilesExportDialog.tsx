@@ -36,6 +36,7 @@ export function FilesExportDialog({
   commandsLabel,
   result,
   onClose,
+  extra,
 }: {
   project: string;
   title: string;
@@ -46,6 +47,8 @@ export function FilesExportDialog({
   commandsLabel: string;
   result: FilesExport | null;
   onClose(): void;
+  /** Shown under the header, e.g. a choice of plugin. */
+  extra?: React.ReactNode;
 }) {
   const { t } = useTranslation();
   const [index, setIndex] = useState(0);
@@ -82,6 +85,7 @@ export function FilesExportDialog({
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
+        {extra}
         <WarningList warnings={result.warnings} />
         {result.commands.length > 0 && (
           <div className="grid gap-1">

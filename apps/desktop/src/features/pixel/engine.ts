@@ -633,9 +633,13 @@ export interface DialogExportResult {
   commands: Record<string, string>;
 }
 
-/** Dialogs (as stored in `dialogs/<id>.json`) as a vanilla data pack. */
-export function exportDialogs(namespace: string, mcVersion: string, dialogs: unknown[]): DialogExportResult {
-  check(withBytes(encoder.encode(JSON.stringify({ namespace, mcVersion, dialogs })), (p, n) => w().nx_dialog_export(p, n)));
+/** Where dialogs go: a vanilla data pack, or menus of the DialogMaster plugin. */
+export const DIALOG_PLUGINS = ["vanilla", "dialogmaster"] as const;
+export type DialogPlugin = (typeof DIALOG_PLUGINS)[number];
+
+/** Dialogs (as stored in `dialogs/<id>.json`) as a data pack or DialogMaster menus. */
+export function exportDialogs(plugin: DialogPlugin, namespace: string, mcVersion: string, dialogs: unknown[]): DialogExportResult {
+  check(withBytes(encoder.encode(JSON.stringify({ plugin, namespace, mcVersion, dialogs })), (p, n) => w().nx_dialog_export(p, n)));
   return JSON.parse(decoder.decode(takeResult())) as DialogExportResult;
 }
 

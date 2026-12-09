@@ -4,6 +4,8 @@
 pub struct Yaml {
     out: String,
     indent: usize,
+    /// The next line starts a list item: `- ` in place of its indent's last step.
+    dash: bool,
 }
 
 /// `'text'` with quotes doubled. Line breaks cannot appear in one config line.
@@ -14,12 +16,16 @@ pub fn quote(text: &str) -> String {
 
 impl Yaml {
     pub fn new() -> Self {
-        Self { out: String::new(), indent: 0 }
+        Self { out: String::new(), indent: 0, dash: false }
     }
 
     fn line(&mut self, text: &str) {
-        for _ in 0..self.indent {
+        let dash = std::mem::take(&mut self.dash);
+        for _ in 0..self.indent - usize::from(dash) {
             self.out.push_str("  ");
+        }
+        if dash {
+            self.out.push_str("- ");
         }
         self.out.push_str(text);
         self.out.push('\n');
@@ -53,6 +59,15 @@ impl Yaml {
                 y.line(&format!("- {item}"));
             }
         });
+    }
+
+    /// One `- key: value` item of a list of maps; call inside `map`.
+    pub fn item(&mut self, body: impl FnOnce(&mut Self)) {
+        self.indent += 1;
+        self.dash = true;
+        body(self);
+        self.dash = false;
+        self.indent -= 1;
     }
 
     pub fn finish(self) -> String {

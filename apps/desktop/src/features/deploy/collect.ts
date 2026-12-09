@@ -155,15 +155,22 @@ export async function collect(project: ProjectInfo, choices: Choices, levelName:
     if (choices.hudPlugin === "betterhud") out.notes.push({ group: "huds", key: "betterHudDefault" });
   }
 
-  // Dialogs: a data pack in the world folder.
+  // Dialogs: DialogMaster menus when the project targets it, else a data pack in the world folder.
   const dialogIds = await ids(project, DIALOGS_DIR);
   if (dialogIds.length > 0) {
     const dialogs = await Promise.all(dialogIds.map(async (id) => parseDialog(await read(`${DIALOGS_DIR}/${id}.json`), id)));
-    const result = exportDialogs(namespace, mcVersion, dialogs);
-    const dir = `${levelName}/datapacks/${namespace}-dialogs`;
-    for (const f of result.files) out.files.push(textFile("dialogs", `${dir}/${f.path}`, f.content));
-    warn("dialogs", result.warnings);
-    out.notes.push({ group: "dialogs", key: "dialogRestart", values: { dir } });
+    if (project.manifest.targets.includes("dialogmaster")) {
+      const result = exportDialogs("dialogmaster", namespace, mcVersion, dialogs);
+      for (const f of result.files) out.files.push(textFile("dialogs", `plugins/DialogMaster/${f.path}`, f.content));
+      warn("dialogs", result.warnings);
+      command("dialogs", "/ydm reload");
+    } else {
+      const result = exportDialogs("vanilla", namespace, mcVersion, dialogs);
+      const dir = `${levelName}/datapacks/${namespace}-dialogs`;
+      for (const f of result.files) out.files.push(textFile("dialogs", `${dir}/${f.path}`, f.content));
+      warn("dialogs", result.warnings);
+      out.notes.push({ group: "dialogs", key: "dialogRestart", values: { dir } });
+    }
   }
 
   // Holograms.
