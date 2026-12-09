@@ -72,6 +72,8 @@ interface Wasm {
   nx_library_info(ptr: number, len: number): number;
   nx_library_install(ptr: number, len: number): number;
   nx_library_unpack(ptr: number, len: number): number;
+  nx_hud_export(target: number, ptr: number, len: number): number;
+  nx_zip(ptr: number, len: number): number;
   nx_mc_atlas(ptr: number, len: number, icon: number): number;
   nx_font_load(ptr: number, len: number): number;
   nx_font_clear(): void;
@@ -560,6 +562,37 @@ export function unpackPack(pack: Uint8Array): { manifest: PackManifest; assets: 
 /** Target codes of `nx_export`. */
 export const EXPORT_TARGET = { deluxemenus: 0, commandpanels: 1 } as const;
 /** Menu plugins the exporter writes for, in the order they are offered. */
+export const HUD_PLUGINS = ["betterhud", "mythichud"] as const;
+export type HudPlugin = (typeof HUD_PLUGINS)[number];
+
+export interface HudExportResult {
+  files: { path: string; content: string }[];
+  warnings: ExportWarning[];
+  /** Pictures the plugin builds its resource pack from. */
+  assets: { path: string; bytes: Uint8Array }[];
+}
+
+/** BetterHud or MythicHUD files for `huds`, which come as stored (`huds/<id>.json`). */
+export function exportHuds(plugin: HudPlugin, namespace: string, huds: unknown[], sprites: { kind: "texture" | "icon"; name: string; nxs: Uint8Array }[]): HudExportResult {
+  const head = { namespace, huds, sprites: sprites.map((s) => ({ kind: s.kind, name: s.name, len: s.nxs.length })) };
+  check(withBytes(frame(head, sprites.map((s) => s.nxs)), (p, n) => w().nx_hud_export(HUD_PLUGINS.indexOf(plugin), p, n)));
+  const out = JSON.parse(decoder.decode(takeResult())) as Omit<HudExportResult, "assets"> & { assets: [string, number][] };
+  const bytes = blob();
+  let at = 0;
+  const assets = out.assets.map(([path, len]) => {
+    const part = bytes.slice(at, at + len);
+    at += len;
+    return { path, bytes: part };
+  });
+  return { ...out, assets };
+}
+
+/** A ZIP archive of the files. */
+export function zipFiles(files: { path: string; bytes: Uint8Array }[]): Uint8Array {
+  check(withBytes(frame(files.map((f) => [f.path, f.bytes.length]), files.map((f) => f.bytes)), (p, n) => w().nx_zip(p, n)));
+  return blob();
+}
+
 export const MENU_PLUGINS = ["deluxemenus", "commandpanels"] as const;
 export type MenuPlugin = (typeof MENU_PLUGINS)[number];
 

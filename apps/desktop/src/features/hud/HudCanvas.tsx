@@ -1,0 +1,235 @@
+import { useEffect, useRef, useState } from "react";
+import { McText } from "@/features/menu/mctext";
+import { fill as fillText, type TestPlayer } from "@/features/menu/simulate";
+import { cn } from "@/lib/utils";
+import type { Hud, HudElement, Side, SpriteRef } from "./model";
+
+export interface SpriteImage {
+  url: string;
+  width: number;
+  height: number;
+}
+
+export const spriteKey = (r: SpriteRef) => `${r.kind}:${r.name}`;
+
+/** The game's screen in GUI pixels: the window divided by the GUI scale, rounded up as the game does. */
+export const guiSize = (screen: { w: number; h: number }, scale: number) => ({ w: Math.ceil(screen.w / scale), h: Math.ceil(screen.h / scale) });
+
+/** Where an element's top-left corner lands, in GUI pixels. */
+export const placeOf = (e: HudElement, gui: { w: number; h: number }) => ({ x: (e.anchorX / 100) * gui.w + e.x, y: (e.anchorY / 100) * gui.h + e.y });
+
+/** How much of a bar shows, cut from the side it fills from. */
+function clip(from: Side, shown: number) {
+  const rest = `${((1 - shown) * 100).toFixed(2)}%`;
+  switch (from) {
+    case "left":
+      return `inset(0 ${rest} 0 0)`;
+    case "right":
+      return `inset(0 0 0 ${rest})`;
+    case "top":
+      return `inset(0 0 ${rest} 0)`;
+    case "bottom":
+      return `inset(${rest} 0 0 0)`;
+  }
+}
+
+/** The vanilla hotbar, hearts, food and experience: stand-ins drawn in CSS, to see what a HUD must avoid. */
+function VanillaHud({ gui, k }: { gui: { w: number; h: number }; k: number }) {
+  const left = gui.w / 2 - 91;
+  const px = (n: number) => n * k;
+  return (
+    <div className="pointer-events-none absolute inset-0">
+      <div className="absolute border-black/80 bg-black/45" style={{ left: px(left), top: px(gui.h - 22), width: px(182), height: px(22), borderWidth: px(1) }}>
+        {Array.from({ length: 9 }, (_, i) => (
+          <span
+            // biome-ignore lint/suspicious/noArrayIndexKey: fixed row
+            key={i}
+            className={cn("absolute border-white/25", i === 0 && "border-white/90")}
+            style={{ left: px(1 + i * 20), top: px(1), width: px(18), height: px(18), borderWidth: px(1) }}
+          />
+        ))}
+      </div>
+      <div className="absolute bg-black/60" style={{ left: px(left), top: px(gui.h - 29), width: px(182), height: px(5) }}>
+        <div className="h-full bg-lime-400/90" style={{ width: "40%" }} />
+      </div>
+      {Array.from({ length: 10 }, (_, i) => (
+        <span
+          // biome-ignore lint/suspicious/noArrayIndexKey: fixed row
+          key={`h${i}`}
+          className="absolute rounded-[1px] bg-red-600 shadow-[0_0_0_1px_rgba(0,0,0,0.7)]"
+          style={{ left: px(left + i * 8 + 1), top: px(gui.h - 38), width: px(7), height: px(7) }}
+        />
+      ))}
+      {Array.from({ length: 10 }, (_, i) => (
+        <span
+          // biome-ignore lint/suspicious/noArrayIndexKey: fixed row
+          key={`f${i}`}
+          className="absolute rounded-[1px] bg-amber-700 shadow-[0_0_0_1px_rgba(0,0,0,0.7)]"
+          style={{ left: px(gui.w / 2 + 91 - (i + 1) * 8), top: px(gui.h - 38), width: px(7), height: px(7) }}
+        />
+      ))}
+      {/* Crosshair. */}
+      <span className="absolute bg-white/80" style={{ left: px(gui.w / 2 - 4.5), top: px(gui.h / 2 - 0.5), width: px(9), height: px(1) }} />
+      <span className="absolute bg-white/80" style={{ left: px(gui.w / 2 - 0.5), top: px(gui.h / 2 - 4.5), width: px(1), height: px(9) }} />
+    </div>
+  );
+}
+
+export function HudCanvas({
+  hud,
+  sprites,
+  screen,
+  scale,
+  world,
+  vanilla,
+  shown,
+  player,
+  selected,
+  onSelect,
+  onMove,
+}: {
+  hud: Hud;
+  sprites: Map<string, SpriteImage>;
+  screen: { w: number; h: number };
+  scale: number;
+  world: string | null;
+  vanilla: boolean;
+  /** How full bars look, 0 to 1. */
+  shown: number;
+  player: TestPlayer;
+  selected: string | null;
+  onSelect(id: string | null): void;
+  /** The element's new offset, once a drag ends. */
+  onMove(id: string, x: number, y: number): void;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState({ w: 800, h: 450 });
+  const [drag, setDrag] = useState<{ id: string; x0: number; y0: number; dx: number; dy: number } | null>(null);
+
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => setRoom({ w: el.clientWidth, h: el.clientHeight }));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const gui = guiSize(screen, scale);
+  // CSS pixels per GUI pixel: the whole screen fits the room.
+  const k = Math.max(0.1, Math.min((room.w - 32) / gui.w, (room.h - 32) / gui.h));
+  const px = (n: number) => n * k;
+  const ordered = [...hud.elements].sort((a, b) => a.layer - b.layer);
+  const chosen = hud.elements.find((e) => e.id === selected);
+
+  const body = (e: HudElement) => {
+    const s = e.scale;
+    if (e.kind === "text") {
+      const translate = e.align === "center" ? "-50%" : e.align === "right" ? "-100%" : "0";
+      return (
+        <span
+          className="block whitespace-pre font-mono"
+          style={{
+            fontSize: px(8 * s),
+            lineHeight: `${px(9 * s)}px`,
+            transform: `translateX(${translate})`,
+            textShadow: e.outline ? `0 0 ${px(1)}px #000, 0 0 ${px(1)}px #000` : `${px(1)}px ${px(1)}px 0 #3f3f3f`,
+          }}
+        >
+          <McText text={fillText(e.text, player) || " "} fallback="#FFFFFF" />
+        </span>
+      );
+    }
+    const img = e.sprite ? sprites.get(spriteKey(e.sprite)) : undefined;
+    const bg = e.kind === "bar" && e.background ? sprites.get(spriteKey(e.background)) : undefined;
+    if (!img) {
+      return <span className="block border border-dashed border-white/70 bg-white/10" style={{ width: px(16 * s), height: px(16 * s) }} />;
+    }
+    const step = Math.max(1, e.segments);
+    const part = Math.round(shown * step) / step;
+    return (
+      <span className="relative block" style={{ width: px(img.width * s), height: px(img.height * s) }}>
+        {bg && <img src={bg.url} alt="" draggable={false} className="pixelated absolute top-0 left-0 max-w-none" style={{ width: px(bg.width * s), height: px(bg.height * s) }} />}
+        <img
+          src={img.url}
+          alt=""
+          draggable={false}
+          className="pixelated absolute inset-0 size-full max-w-none"
+          style={e.kind === "bar" ? { clipPath: clip(e.from, part) } : undefined}
+        />
+      </span>
+    );
+  };
+
+  return (
+    <div ref={box} className="grid min-h-0 flex-1 place-items-center overflow-hidden">
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: clicking empty screen clears the selection */}
+      <div
+        className="relative overflow-hidden bg-black shadow-xl ring-1 ring-border"
+        style={{ width: px(gui.w), height: px(gui.h) }}
+        onPointerDown={(e) => e.target === e.currentTarget && onSelect(null)}
+      >
+        {world && <img src={world} alt="" draggable={false} className="pixelated pointer-events-none absolute inset-0 size-full object-cover" />}
+        {vanilla && <VanillaHud gui={gui} k={k} />}
+
+        {chosen && (
+          // The point the selected element hangs from, and the way to it.
+          <svg className="pointer-events-none absolute inset-0 size-full" aria-hidden>
+            {(() => {
+              const ax = px((chosen.anchorX / 100) * gui.w);
+              const ay = px((chosen.anchorY / 100) * gui.h);
+              const at = placeOf(chosen, gui);
+              const dx = drag?.id === chosen.id ? drag.dx : 0;
+              const dy = drag?.id === chosen.id ? drag.dy : 0;
+              return (
+                <>
+                  <line x1={ax} y1={ay} x2={px(at.x + dx)} y2={px(at.y + dy)} stroke="#f97316" strokeDasharray="4 3" strokeWidth={1.5} />
+                  <circle cx={ax} cy={ay} r={5} fill="#f97316" stroke="#000" strokeWidth={1} />
+                </>
+              );
+            })()}
+          </svg>
+        )}
+
+        {ordered.map((e) => {
+          const at = placeOf(e, gui);
+          const moving = drag?.id === e.id;
+          return (
+            <div
+              key={e.id}
+              role="button"
+              tabIndex={0}
+              aria-label={e.id}
+              aria-pressed={e.id === selected}
+              className={cn("absolute cursor-move outline-none", e.id === selected ? "ring-2 ring-orange-400 ring-offset-1 ring-offset-black/40" : "hover:ring-1 hover:ring-white/60")}
+              style={{ left: px(at.x + (moving ? drag.dx : 0)), top: px(at.y + (moving ? drag.dy : 0)), zIndex: 10 + e.layer }}
+              onPointerDown={(ev) => {
+                ev.stopPropagation();
+                onSelect(e.id);
+                ev.currentTarget.setPointerCapture(ev.pointerId);
+                setDrag({ id: e.id, x0: ev.clientX, y0: ev.clientY, dx: 0, dy: 0 });
+              }}
+              onPointerMove={(ev) => moving && setDrag({ ...drag, dx: Math.round((ev.clientX - drag.x0) / k), dy: Math.round((ev.clientY - drag.y0) / k) })}
+              onPointerUp={() => {
+                if (moving && (drag.dx || drag.dy)) onMove(e.id, e.x + drag.dx, e.y + drag.dy);
+                setDrag(null);
+              }}
+              onPointerCancel={() => setDrag(null)}
+              onKeyDown={(ev) => {
+                const step = ev.shiftKey ? 10 : 1;
+                const move = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[ev.key];
+                if (!move) return;
+                ev.preventDefault();
+                onMove(e.id, e.x + move[0], e.y + move[1]);
+              }}
+            >
+              {body(e)}
+            </div>
+          );
+        })}
+        <span className="pointer-events-none absolute right-1 bottom-0.5 font-mono text-[10px] text-white/60">
+          {screen.w}×{screen.h} · GUI {scale} · {gui.w}×{gui.h}
+        </span>
+      </div>
+    </div>
+  );
+}

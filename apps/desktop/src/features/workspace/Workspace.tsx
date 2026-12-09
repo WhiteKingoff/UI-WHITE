@@ -1,11 +1,12 @@
-import { Construction, Library, Search, X } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
+import { Library, Search, X } from "lucide-react";
+import { motion } from "motion/react";
 import { useTranslation } from "react-i18next";
 import { formatHotkey } from "@/app/commands";
 import { Logo } from "@/app/Logo";
 import { Preferences } from "@/app/Preferences";
 import { MODES, useApp } from "@/app/store";
 import { Button } from "@/components/ui/button";
+import { HudEditor } from "@/features/hud/HudEditor";
 import { LibraryDialog } from "@/features/library/Library";
 import { LibraryShelf } from "@/features/library/Shelf";
 import { MenuEditor } from "@/features/menu/MenuEditor";
@@ -98,24 +99,7 @@ export function Workspace({ project }: { project: ProjectInfo }) {
         // One editor for both modes, so the open menu and the selected slot survive the switch.
         <MenuEditor key={`${project.path}|${revision}`} project={project} view={mode === "flows" ? "flow" : "design"} />
       ) : (
-        <main className="canvas-backdrop relative grid min-w-0 place-items-center overflow-hidden">
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={mode}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.12 }}
-              className="max-w-sm rounded-xl border bg-card/90 p-6 text-center shadow-sm backdrop-blur"
-            >
-              <Construction className="mx-auto mb-3 size-6 text-primary" />
-              <p className="font-medium">
-                {t(`modes.${mode}`)} — {t("workspace.soonTitle").toLowerCase()}
-              </p>
-              <p className="mt-1 text-sm text-muted-foreground">{t(`workspace.soon.${mode}`)}</p>
-            </motion.div>
-          </AnimatePresence>
-        </main>
+        <HudEditor key={`${project.path}|${revision}`} project={project} />
       )}
       <LibraryShelf />
       </div>

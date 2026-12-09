@@ -452,6 +452,101 @@ pub unsafe extern "C" fn nx_export(target: i32, ptr: *const u8, len: usize) -> i
     0
 }
 
+// ---- HUD -----------------------------------------------------------------------------
+
+#[derive(serde::Deserialize)]
+struct HudInput {
+    namespace: String,
+    huds: Vec<nx_ir::hud::Hud>,
+    /// Each sprite's `.nxs` follows in the binary part, in this order.
+    sprites: Vec<HudSpriteIn>,
+}
+
+#[derive(serde::Deserialize)]
+struct HudSpriteIn {
+    kind: nx_ir::hud::SpriteKind,
+    name: String,
+    len: usize,
+}
+
+/// HUD files for BetterHud (`target` 0) or MythicHUD (1).
+///
+/// Input: framed `{"namespace","huds":[…],"sprites":[{kind,name,len}]}` + the sprites' `.nxs` bytes.
+/// Result buffer: `{"files":[{path,content}],"warnings":[…],"assets":[[path,len]]}`; blob buffer: the PNGs in that order.
+/// Sprites that do not open are left out, and reported as missing by the exporter.
+///
+/// # Safety
+/// See [`input`].
+#[no_mangle]
+pub unsafe extern "C" fn nx_hud_export(target: i32, ptr: *const u8, len: usize) -> i32 {
+    let target = match target {
+        0 => nx_export::hud::HudTarget::BetterHud,
+        1 => nx_export::hud::HudTarget::MythicHud,
+        _ => return ERR_BAD_ARG,
+    };
+    let Some((json, mut rest)) = unframe(input(ptr, len)) else { return ERR_BAD_ARG };
+    let Ok(head) = serde_json::from_slice::<HudInput>(json) else { return ERR_BAD_JSON };
+    let mut sprites = Vec::new();
+    for s in &head.sprites {
+        if rest.len() < s.len {
+            return ERR_BAD_ARG;
+        }
+        let (bytes, tail) = rest.split_at(s.len);
+        rest = tail;
+        let Ok(doc) = Document::load_nxs(bytes) else { continue };
+        let frames: Vec<(Vec<u8>, u32)> = (0..doc.frame_count())
+            .filter_map(|f| {
+                let rgba = doc.render_frame(f)?;
+                let png = nx_pixel::encode_png(doc.width(), doc.height(), &rgba).ok()?;
+                Some((png, doc.durations().get(f).copied().unwrap_or(100)))
+            })
+            .collect();
+        if frames.is_empty() {
+            continue;
+        }
+        sprites.push((s, doc.width(), doc.height(), frames));
+    }
+    let sprites: Vec<nx_export::hud::HudSprite> = sprites
+        .into_iter()
+        .map(|(s, width, height, frames)| nx_export::hud::HudSprite { kind: s.kind, name: &s.name, width, height, frames })
+        .collect();
+    let out = nx_export::hud::export(target, &head.namespace, &head.huds, &sprites);
+
+    #[derive(serde::Serialize)]
+    struct Out<'a> {
+        #[serde(flatten)]
+        export: &'a nx_export::hud::HudExport,
+        assets: Vec<(&'a str, usize)>,
+    }
+    STATE.with(|st| {
+        let st = &mut *st.borrow_mut();
+        st.blob = out.assets.iter().flat_map(|(_, png)| png.iter().copied()).collect();
+        st.result = serde_json::to_vec(&Out { export: &out, assets: out.assets.iter().map(|(p, b)| (p.as_str(), b.len())).collect() }).unwrap_or_default();
+    });
+    0
+}
+
+/// A ZIP of the given files. Input: framed `[[path,len]]` + their bytes. Blob buffer: the archive.
+///
+/// # Safety
+/// See [`input`].
+#[no_mangle]
+pub unsafe extern "C" fn nx_zip(ptr: *const u8, len: usize) -> i32 {
+    let Some((json, mut rest)) = unframe(input(ptr, len)) else { return ERR_BAD_ARG };
+    let Ok(list) = serde_json::from_slice::<Vec<(String, usize)>>(json) else { return ERR_BAD_JSON };
+    let mut zip = nx_pixel::ZipWriter::new();
+    for (path, n) in list {
+        if rest.len() < n {
+            return ERR_BAD_ARG;
+        }
+        let (bytes, tail) = rest.split_at(n);
+        rest = tail;
+        zip.add(&path, bytes);
+    }
+    STATE.with(|st| st.borrow_mut().blob = zip.finish());
+    0
+}
+
 // ---- import --------------------------------------------------------------------
 
 #[derive(serde::Deserialize)]

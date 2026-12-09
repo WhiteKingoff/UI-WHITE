@@ -5,6 +5,8 @@
 
 use serde::{Deserialize, Serialize};
 
+pub mod hud;
+
 pub const SCHEMA_VERSION: u32 = 1;
 pub const COLUMNS: u8 = 9;
 

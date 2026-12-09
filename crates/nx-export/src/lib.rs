@@ -5,6 +5,7 @@
 
 pub mod commandpanels;
 pub mod deluxemenus;
+pub mod hud;
 mod yaml;
 
 use nx_ir::{Menu, Warning};
