@@ -4,7 +4,8 @@ import { type Color, pack } from "./color";
 import type { DocState } from "./engine";
 import type { Palette } from "./palettes";
 
-export const TOOLS = ["move", "select", "lasso", "wand", "pencil", "eraser", "fill", "dither", "line", "rect", "ellipse", "picker"] as const;
+export const TOOLS = ["move", "select", "lasso", "wand", "pencil", "eraser", "fill", "dither", "line", "rect", "ellipse", "text", "picker"] as const;
+export const TEXT_FONTS = ["sans-serif", "serif", "monospace"] as const;
 /** Tools that change the selection instead of the pixels. */
 export const isSelectTool = (tool: ToolId): tool is "select" | "lasso" | "wand" => tool === "select" || tool === "lasso" || tool === "wand";
 export type ToolId = (typeof TOOLS)[number];
@@ -23,6 +24,7 @@ export const TOOL_KEYS: Record<ToolId, string> = {
   lasso: "Q",
   wand: "W",
   dither: "D",
+  text: "T",
 };
 
 interface PixelState {
@@ -49,6 +51,13 @@ interface PixelState {
   selection: string | null;
   /** Outline of the selection shape being dragged out. */
   selectPreview: string | null;
+  /** Bounds of the selection: x, y, width, height. */
+  selectionBox: [number, number, number, number] | null;
+  /** Where the text being typed will go (its top-left pixel). */
+  textAt: [number, number] | null;
+  textFont: (typeof TEXT_FONTS)[number];
+  /** Font size in pixels. */
+  textSize: number;
   /** True while the open sprite has changes that are not on disk yet. */
   unsaved: boolean;
   projectPalettes: Palette[];
@@ -79,6 +88,10 @@ export const usePixel = create<PixelState>()(
       zoom: 1,
       selection: null,
       selectPreview: null,
+      selectionBox: null,
+      textAt: null,
+      textFont: "sans-serif",
+      textSize: 12,
       unsaved: false,
       projectPalettes: [],
 
@@ -101,6 +114,8 @@ export const usePixel = create<PixelState>()(
         mirrorY: s.mirrorY,
         grid: s.grid,
         paletteId: s.paletteId,
+        textFont: s.textFont,
+        textSize: s.textSize,
       }),
     },
   ),

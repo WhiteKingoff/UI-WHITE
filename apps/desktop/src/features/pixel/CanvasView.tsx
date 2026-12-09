@@ -4,12 +4,14 @@ import { alphaOf, pack } from "./color";
 import type { Editor } from "./editor";
 import { FLAG, SELECT_MODE, TOOL_CODE } from "./engine";
 import { CanvasRenderer } from "./renderer";
+import { HANDLES } from "./SelectionOverlay";
 import { isSelectTool, usePixel } from "./store";
 
 type Drag =
   | { kind: "pan"; x: number; y: number }
   | { kind: "pick"; secondary: boolean }
   | { kind: "stroke"; sx: number; sy: number; shape: "line" | "box" | null }
+  | { kind: "scale"; hx: number; hy: number; box: [number, number, number, number]; rect: [number, number, number, number] }
   | { kind: "select"; lasso: boolean; mode: 0 | 1 | 2; sx: number; sy: number; x: number; y: number; points: number[] };
 
 /** Shift while dragging: lines snap to 45° steps, boxes become squares. */
@@ -77,7 +79,7 @@ export function CanvasView({ editor }: { editor: Editor }) {
         drag.current = null;
         editor.doc.strokeCancel();
         editor.changed();
-      } else if (e.code === "Escape" && drag.current?.kind === "select") {
+      } else if (e.code === "Escape" && (drag.current?.kind === "select" || drag.current?.kind === "scale")) {
         drag.current = null;
         usePixel.getState().set({ selectPreview: null });
       }
@@ -96,6 +98,21 @@ export function CanvasView({ editor }: { editor: Editor }) {
   const at = (e: { clientX: number; clientY: number }): [number, number] => {
     const rect = canvasRef.current!.getBoundingClientRect();
     return rendererRef.current!.toDoc(e.clientX - rect.left, e.clientY - rect.top);
+  };
+
+  /** The scale handle of the selection under the pointer, if the move tool is showing them. */
+  const handleAt = (e: { clientX: number; clientY: number }): [number, number] | null => {
+    const s = usePixel.getState();
+    const r = rendererRef.current;
+    const box = s.selectionBox;
+    if (s.tool !== "move" || !box || !r) return null;
+    const rect = canvasRef.current!.getBoundingClientRect();
+    const near = (doc: number, origin: number, client: number) => Math.abs(origin + doc * r.zoom - client) <= 6;
+    return (
+      HANDLES.find(
+        ([hx, hy]) => near(box[0] + (box[2] * hx) / 2, r.ox, e.clientX - rect.left) && near(box[1] + (box[3] * hy) / 2, r.oy, e.clientY - rect.top),
+      ) ?? null
+    );
   };
 
   const pick = (x: number, y: number, secondary: boolean) => {
@@ -126,6 +143,15 @@ export function CanvasView({ editor }: { editor: Editor }) {
     const tool = e.altKey && !isSelectTool(s.tool) ? "picker" : s.tool;
     const [x, y] = at(e);
 
+    const handle = handleAt(e);
+    if (handle && s.selectionBox && !e.altKey) {
+      drag.current = { kind: "scale", hx: handle[0], hy: handle[1], box: s.selectionBox, rect: s.selectionBox };
+      return;
+    }
+    if (tool === "text") {
+      s.set({ textAt: [x, y] });
+      return;
+    }
     if (isSelectTool(tool)) {
       const mode = e.shiftKey ? SELECT_MODE.add : e.altKey ? SELECT_MODE.subtract : SELECT_MODE.replace;
       if (tool === "wand") editor.act((doc) => doc.selectWand(x, y, s.contiguous, mode));
@@ -170,6 +196,24 @@ export function CanvasView({ editor }: { editor: Editor }) {
     const [x, y] = at(e);
     const s = usePixel.getState();
     const doc = s.doc;
+    if (!d) {
+      const h = handleAt(e);
+      e.currentTarget.style.cursor = !h ? "" : h[0] === 1 ? "ns-resize" : h[1] === 1 ? "ew-resize" : h[0] === h[1] ? "nwse-resize" : "nesw-resize";
+    }
+    if (d?.kind === "scale") {
+      // The dragged edges follow the pointer; the opposite ones stay put.
+      const rect = e.currentTarget.getBoundingClientRect();
+      const edge = (client: number, origin: number) => Math.round((client - origin) / renderer.zoom);
+      const [gx, gy] = [edge(e.clientX - rect.left, renderer.ox), edge(e.clientY - rect.top, renderer.oy)];
+      let [x0, y0, x1, y1] = [d.box[0], d.box[1], d.box[0] + d.box[2], d.box[1] + d.box[3]];
+      if (d.hx === 0) x0 = Math.min(gx, x1 - 1);
+      if (d.hx === 2) x1 = Math.max(gx, x0 + 1);
+      if (d.hy === 0) y0 = Math.min(gy, y1 - 1);
+      if (d.hy === 2) y1 = Math.max(gy, y0 + 1);
+      d.rect = [x0, y0, x1 - x0, y1 - y0];
+      s.set({ selectPreview: `M${x0} ${y0}H${x1}V${y1}H${x0}Z` });
+      return;
+    }
     const inside = !!doc && x >= 0 && y >= 0 && x < doc.width && y < doc.height;
     const hover = s.hover;
     if (inside ? !hover || hover[0] !== x || hover[1] !== y : hover !== null) s.set({ hover: inside ? [x, y] : null });
@@ -212,6 +256,11 @@ export function CanvasView({ editor }: { editor: Editor }) {
     if (d?.kind === "stroke") {
       editor.doc.strokeEnd();
       editor.changed();
+    }
+    if (d?.kind === "scale") {
+      usePixel.getState().set({ selectPreview: null });
+      const [x, y, w, h] = d.rect;
+      if (d.rect.some((v, i) => v !== d.box[i])) editor.act((doc) => doc.scaleTo(x, y, w, h));
     }
     if (d?.kind === "select") {
       usePixel.getState().set({ selectPreview: null });

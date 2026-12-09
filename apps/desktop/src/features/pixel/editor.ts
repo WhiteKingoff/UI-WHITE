@@ -35,6 +35,11 @@ export class Editor {
     if (isNew) void this.save();
   }
 
+  /** False once the sprite is being closed: nothing may be drawn on it any more. */
+  get alive() {
+    return !this.closing;
+  }
+
   get path() {
     return `${this.dir}/${this.name}.nxs`;
   }
@@ -57,7 +62,20 @@ export class Editor {
     if (revision !== this.selectionRevision) {
       this.selectionRevision = revision;
       const mask = this.doc.selection();
-      usePixel.getState().set({ selection: mask ? maskOutline(mask, doc.width, doc.height) : null });
+      let box: [number, number, number, number] | null = null;
+      if (mask) {
+        let [x0, y0, x1, y1] = [doc.width, doc.height, -1, -1];
+        mask.forEach((on, i) => {
+          if (!on) return;
+          const [x, y] = [i % doc.width, Math.floor(i / doc.width)];
+          x0 = Math.min(x0, x);
+          x1 = Math.max(x1, x);
+          y0 = Math.min(y0, y);
+          y1 = Math.max(y1, y);
+        });
+        box = [x0, y0, x1 - x0 + 1, y1 - y0 + 1];
+      }
+      usePixel.getState().set({ selection: mask ? maskOutline(mask, doc.width, doc.height) : null, selectionBox: box });
     }
     return doc;
   }

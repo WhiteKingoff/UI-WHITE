@@ -8,10 +8,12 @@
 mod draw;
 mod io;
 mod select;
+mod transform;
 mod zip;
 
 pub use draw::{StrokeOpts, Tool};
 pub use select::SelectMode;
+pub use transform::Turn;
 pub use io::{decode_png, encode_png};
 pub use zip::ZipWriter;
 

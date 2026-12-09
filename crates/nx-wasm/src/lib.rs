@@ -10,7 +10,7 @@
 //!   call the function, then read `nx_result_ptr()` / `nx_result_len()`.
 //! - Colours are packed as `r | g << 8 | b << 16 | a << 24`.
 
-use nx_pixel::{Document, PixelError, Rect, SelectMode, StrokeOpts, Tool};
+use nx_pixel::{Document, PixelError, Rect, SelectMode, StrokeOpts, Tool, Turn};
 use std::cell::RefCell;
 
 #[derive(Default)]
@@ -575,4 +575,31 @@ pub extern "C" fn nx_selection(id: i32) -> i32 {
         }
         None => 0,
     })
+}
+
+// ---- paste and transform ----------------------------------------------------
+
+/// Draws a `w`×`h` RGBA image over the active layer with its top-left at (x, y).
+///
+/// # Safety
+/// `ptr` must point to `len` readable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn nx_paste(id: i32, x: i32, y: i32, w: u32, h: u32, ptr: *const u8, len: usize) -> i32 {
+    let rgba = std::slice::from_raw_parts(ptr, len);
+    status(id, |doc, _| doc.paste(x, y, w, h, rgba).map(|_| ()))
+}
+
+/// `turn`: 0 flip horizontally, 1 flip vertically, 2 quarter turn right, 3 left.
+#[no_mangle]
+pub extern "C" fn nx_turn(id: i32, turn: u32) -> i32 {
+    let Some(turn) = u8::try_from(turn).ok().and_then(Turn::from_u8) else {
+        return ERR_BAD_ARG;
+    };
+    status(id, |doc, _| doc.turn(turn).map(|_| ()))
+}
+
+/// Stretches the selection (or the layer's contents) to the given rectangle.
+#[no_mangle]
+pub extern "C" fn nx_scale_to(id: i32, x: i32, y: i32, w: i32, h: i32) -> i32 {
+    status(id, |doc, _| doc.scale_to(Rect::new(x, y, w, h)).map(|_| ()))
 }

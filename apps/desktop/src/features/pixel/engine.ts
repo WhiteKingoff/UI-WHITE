@@ -38,6 +38,9 @@ interface Wasm {
   nx_select_clear(id: number): number;
   nx_selection_revision(id: number): number;
   nx_selection(id: number): number;
+  nx_paste(id: number, x: number, y: number, w: number, h: number, ptr: number, len: number): number;
+  nx_turn(id: number, turn: number): number;
+  nx_scale_to(id: number, x: number, y: number, w: number, h: number): number;
   nx_undo(id: number): number;
   nx_redo(id: number): number;
   nx_layer_add(id: number): number;
@@ -152,6 +155,8 @@ export const TOOL_CODE = { pencil: 0, eraser: 1, line: 2, rect: 3, ellipse: 4, m
 /** How a new shape combines with the selection already there. */
 export const SELECT_MODE = { replace: 0, add: 1, subtract: 2 } as const;
 export type SelectMode = (typeof SELECT_MODE)[keyof typeof SELECT_MODE];
+/** Flips and quarter turns of the selection. */
+export const TURN = { flipX: 0, flipY: 1, right: 2, left: 3 } as const;
 
 export const FLAG = { round: 1, filled: 2, pixelPerfect: 4, mirrorX: 8, mirrorY: 16 } as const;
 
@@ -243,6 +248,18 @@ export class PixelDoc {
   }
   get selectionRevision(): number {
     return w().nx_selection_revision(this.id);
+  }
+  /** Draws an RGBA image over the active layer, inside the selection only. */
+  paste(x: number, y: number, width: number, height: number, rgba: Uint8Array) {
+    check(withBytes(rgba, (p, n) => w().nx_paste(this.id, x, y, width, height, p, n)));
+  }
+  /** Flips or turns the selection, or everything on the layer when nothing is selected. */
+  turn(turn: (typeof TURN)[keyof typeof TURN]) {
+    check(w().nx_turn(this.id, turn));
+  }
+  /** Stretches the selection to a rectangle, without smoothing. */
+  scaleTo(x: number, y: number, width: number, height: number) {
+    check(w().nx_scale_to(this.id, x, y, width, height));
   }
   /** One byte per pixel, 1 = selected; `null` when nothing is selected. */
   selection(): Uint8Array | null {

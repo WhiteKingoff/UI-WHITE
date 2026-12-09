@@ -28,10 +28,23 @@ export function maskOutline(mask: Uint8Array, width: number, height: number): st
   return d;
 }
 
+/** Scale handles of the selection box: 0 = its near edge, 1 = the middle, 2 = the far edge. */
+export const HANDLES: [number, number][] = [
+  [0, 0],
+  [1, 0],
+  [2, 0],
+  [0, 1],
+  [2, 1],
+  [0, 2],
+  [1, 2],
+  [2, 2],
+];
+
 /** Marching ants around the selection and the shape being dragged out. */
 export function SelectionOverlay({ editor }: { editor: Editor }) {
   const outline = usePixel((s) => s.selection);
   const preview = usePixel((s) => s.selectPreview);
+  const box = usePixel((s) => (s.tool === "move" ? s.selectionBox : null));
   const group = useRef<SVGGElement>(null);
 
   // The view pans and zooms without React knowing, so follow it frame by frame.
@@ -62,6 +75,20 @@ export function SelectionOverlay({ editor }: { editor: Editor }) {
       <g ref={group}>
         {outline && ants(outline, "selection")}
         {preview && ants(preview, "preview")}
+        {box && !preview && (
+          // Zero-length strokes with square caps: handles that stay the same size at any zoom.
+          <g strokeLinecap="square" fill="none">
+            {[9, 7].map((width) => (
+              <path
+                key={width}
+                d={HANDLES.map(([hx, hy]) => `M${box[0] + (box[2] * hx) / 2} ${box[1] + (box[3] * hy) / 2}h0`).join("")}
+                stroke={width === 9 ? "#000" : "#fff"}
+                strokeWidth={width}
+                vectorEffect="non-scaling-stroke"
+              />
+            ))}
+          </g>
+        )}
       </g>
     </svg>
   );

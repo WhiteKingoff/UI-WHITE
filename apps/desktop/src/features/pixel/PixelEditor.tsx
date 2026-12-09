@@ -9,6 +9,7 @@ import { api, errorText, type FileEntry, type ProjectInfo } from "@/lib/ipc";
 import { CanvasView } from "./CanvasView";
 import { IconButton } from "./controls";
 import { SelectionOverlay } from "./SelectionOverlay";
+import { TextOverlay } from "./TextOverlay";
 import { toHex } from "./color";
 import { ColorPanel } from "./ColorPanel";
 import { Editor, EditorContext } from "./editor";
@@ -93,7 +94,7 @@ export function PixelEditor({ project, kind }: { project: ProjectInfo; kind: Spr
       const prev = editorRef.current;
       editorRef.current = next;
       setEditor(next);
-      usePixel.getState().set({ selection: null, selectPreview: null });
+      usePixel.getState().set({ selection: null, selectPreview: null, selectionBox: null, textAt: null });
       if (!next) usePixel.getState().set({ doc: null, unsaved: false, hover: null });
       await Promise.all([prev?.dispose(), next?.save()]);
       await refresh();
@@ -293,6 +294,7 @@ export function PixelEditor({ project, kind }: { project: ProjectInfo; kind: Spr
               <div className="canvas-backdrop relative min-h-0 flex-1">
                 <CanvasView editor={editor} />
                 <SelectionOverlay editor={editor} />
+                <TextOverlay editor={editor} />
                 <StatusStrip name={editor.name} />
                 <ZoomStrip editor={editor} />
               </div>

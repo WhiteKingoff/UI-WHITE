@@ -1,11 +1,12 @@
-import { Circle, Clipboard, Download, FlipHorizontal2, FlipVertical2, Grid3x3, Redo2, Square, SquareDashed, Undo2 } from "lucide-react";
+import { Circle, Clipboard, Download, FlipHorizontal, FlipHorizontal2, FlipVertical, FlipVertical2, Grid3x3, Redo2, RotateCcw, RotateCw, Square, SquareDashed, Undo2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { formatHotkey } from "@/app/commands";
 import { cn } from "@/lib/utils";
 import { alphaOf, withAlpha } from "./color";
 import { IconButton, Track } from "./controls";
 import { useEditor } from "./editor";
-import { isSelectTool, usePixel } from "./store";
+import { TURN } from "./engine";
+import { isSelectTool, TEXT_FONTS, usePixel } from "./store";
 
 /** A labelled on/off switch. */
 function Switch({ checked, onChange, children }: { checked: boolean; onChange(checked: boolean): void; children: React.ReactNode }) {
@@ -82,6 +83,46 @@ export function OptionsBar({ onExport, onCopyTitle }: { onExport(scale: number):
               <Circle className="fill-current" />
             </IconButton>
           </div>
+          <Divider />
+        </>
+      )}
+
+      {s.tool === "move" && (
+        <>
+          <Label>{t("pixel.transform")}</Label>
+          <div className={pairClass}>
+            <IconButton title={t("pixel.flipX")} onClick={() => editor.act((d) => d.turn(TURN.flipX))}>
+              <FlipHorizontal />
+            </IconButton>
+            <IconButton title={t("pixel.flipY")} onClick={() => editor.act((d) => d.turn(TURN.flipY))}>
+              <FlipVertical />
+            </IconButton>
+            <IconButton title={t("pixel.turnLeft")} onClick={() => editor.act((d) => d.turn(TURN.left))}>
+              <RotateCcw />
+            </IconButton>
+            <IconButton title={t("pixel.turnRight")} onClick={() => editor.act((d) => d.turn(TURN.right))}>
+              <RotateCw />
+            </IconButton>
+          </div>
+          <Divider />
+        </>
+      )}
+      {s.tool === "text" && (
+        <>
+          <Label>{t("pixel.font")}</Label>
+          <select
+            aria-label={t("pixel.font")}
+            value={s.textFont}
+            onChange={(e) => s.set({ textFont: e.target.value as (typeof TEXT_FONTS)[number] })}
+            className="h-7 shrink-0 rounded-md border bg-card px-1 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {TEXT_FONTS.map((font) => (
+              <option key={font} value={font}>
+                {t(`pixel.fonts.${font}`)}
+              </option>
+            ))}
+          </select>
+          <NumberBox label={t("pixel.size")} value={s.textSize} unit="px" onChange={(v) => s.set({ textSize: Math.max(4, Math.min(128, v || 4)) })} />
           <Divider />
         </>
       )}
