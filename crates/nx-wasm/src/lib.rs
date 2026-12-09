@@ -450,6 +450,58 @@ pub unsafe extern "C" fn nx_export(target: i32, ptr: *const u8, len: usize) -> i
     0
 }
 
+// ---- import --------------------------------------------------------------------
+
+#[derive(serde::Deserialize)]
+struct ImportInput {
+    files: Vec<ImportFile>,
+    /// Menu ids already in the project; imported menus never take one of them.
+    #[serde(default)]
+    taken: Vec<String>,
+}
+
+#[derive(serde::Deserialize)]
+struct ImportFile {
+    name: String,
+    text: String,
+}
+
+#[derive(serde::Serialize)]
+struct ImportOutput {
+    menus: Vec<nx_ir::Menu>,
+    warnings: Vec<nx_ir::Warning>,
+    /// Files that are not menus at all, with the reason.
+    failed: Vec<(String, String)>,
+}
+
+/// Reads DeluxeMenus menu files into neutral menus.
+///
+/// Input: `{"files":[{name,text}],"taken":["id",…]}`.
+/// Result buffer: `{"menus":[…],"warnings":[…],"failed":[[name,reason],…]}`.
+///
+/// # Safety
+/// See [`input`].
+#[no_mangle]
+pub unsafe extern "C" fn nx_import_deluxemenus(ptr: *const u8, len: usize) -> i32 {
+    let Ok(input) = serde_json::from_slice::<ImportInput>(input(ptr, len)) else {
+        return ERR_BAD_JSON;
+    };
+    let mut taken = input.taken;
+    let mut out = ImportOutput { menus: Vec::new(), warnings: Vec::new(), failed: Vec::new() };
+    for file in input.files {
+        match nx_import::deluxemenus::import(&file.name, &file.text, &taken) {
+            Ok(got) => {
+                taken.push(got.menu.id.clone());
+                out.menus.push(got.menu);
+                out.warnings.extend(got.warnings);
+            }
+            Err(reason) => out.failed.push((file.name, reason)),
+        }
+    }
+    STATE.with(|s| s.borrow_mut().result = serde_json::to_vec(&out).unwrap_or_default());
+    0
+}
+
 // ---- Minecraft assets -------------------------------------------------------
 
 const ERR_NOT_A_JAR: i32 = 110;

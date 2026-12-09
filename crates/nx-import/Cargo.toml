@@ -1,0 +1,11 @@
+[package]
+name = "nx-import"
+description = "Importers from plugin configuration files to the neutral model"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+nx-ir = { path = "../nx-ir" }
+serde.workspace = true
+yaml-rust2 = { version = "0.10", default-features = false }

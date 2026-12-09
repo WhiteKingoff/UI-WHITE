@@ -1,4 +1,4 @@
-import { Copy, FolderDown, PackageOpen, TriangleAlert } from "lucide-react";
+import { Copy, FolderDown, PackageOpen } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -8,6 +8,7 @@ import { DELIVERIES, type Delivery, type ExportResult, MENU_PLUGINS, type MenuPl
 import { showCodes } from "@/features/pixel/SymbolDialog";
 import { api, errorText, isDesktop } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
+import { WarningList } from "./warnings";
 
 /** Where exported files land inside the project folder, per menu plugin. */
 export const exportDir = (plugin: MenuPlugin) => `export/${plugin}`;
@@ -97,28 +98,7 @@ export function ExportDialog({
         <Choices label={t("menu.menuPlugin")} options={MENU_PLUGINS} value={plugin} name={(p) => t(`menu.menuPlugins.${p}`)} onChange={onPlugin} />
         <Choices label={t("menu.delivery")} options={DELIVERIES} value={delivery} name={(d) => t(`menu.deliveries.${d}`)} onChange={onDelivery} />
 
-        {result.warnings.length > 0 && (
-          <ul className="max-h-28 overflow-y-auto rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs">
-            {result.warnings.map((w, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: warnings have no identity
-              <li key={i} className="flex gap-1.5 py-0.5">
-                <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-amber-500" />
-                <span>
-                  {/* Pack-wide notes belong to no menu. */}
-                  {w.menu && (
-                    <>
-                      <span className="font-mono text-muted-foreground">
-                        {w.menu}
-                        {w.item ? ` › ${w.item}` : ""}:
-                      </span>{" "}
-                    </>
-                  )}
-                  {t(`menu.warnings.${w.code}`, { detail: w.detail })}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
+        <WarningList warnings={result.warnings} />
 
         <div className="grid min-h-0 grid-cols-[13rem_minmax(0,1fr)] gap-2">
           <ul className="max-h-80 overflow-y-auto">

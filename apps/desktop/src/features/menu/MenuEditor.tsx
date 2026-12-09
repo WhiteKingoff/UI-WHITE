@@ -1,4 +1,4 @@
-import { FileOutput, LayoutGrid, Plus, Redo2, Trash2, Undo2 } from "lucide-react";
+import { FileInput, FileOutput, LayoutGrid, Plus, Redo2, Trash2, Undo2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -8,13 +8,14 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { IconButton, PanelTitle } from "@/features/pixel/controls";
-import { DELIVERIES, type Delivery, EngineError, EXPORT_TARGET, type ExportResult, exportMenus, loadEngine, MENU_PLUGINS, type MenuPlugin, spriteToPng } from "@/features/pixel/engine";
+import { DELIVERIES, type Delivery, EngineError, EXPORT_TARGET, type ExportResult, exportMenus, type ImportResult, importDeluxeMenus, loadEngine, MENU_PLUGINS, type MenuPlugin, spriteToPng } from "@/features/pixel/engine";
 import { api, errorText, type ProjectInfo } from "@/lib/ipc";
 import { slugify } from "@/lib/targets";
 import { cn } from "@/lib/utils";
 import { restoreMcAssets } from "@/features/assets/mc";
 import { restorePack } from "@/features/assets/pack";
 import { ExportDialog } from "./ExportDialog";
+import { ImportDialog } from "./ImportDialog";
 import { loadSymbols } from "./symbols";
 import { FlowPanel } from "./Flow";
 import templates from "./templates.json";
@@ -136,6 +137,8 @@ export function MenuEditor({ project, view = "design" }: { project: ProjectInfo;
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [background, setBackground] = useState<string | null>(null);
   const [exported, setExported] = useState<ExportResult | null>(null);
+  const [imported, setImported] = useState<ImportResult | null>(null);
+  const importInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
     void restoreMcAssets();
     void restorePack();
@@ -297,6 +300,24 @@ export function MenuEditor({ project, view = "design" }: { project: ProjectInfo;
     }
   };
 
+  /** Brings DeluxeMenus files into the project as new menus; nothing existing is replaced. */
+  const importFiles = async (files: File[]) => {
+    if (files.length === 0) return;
+    try {
+      await flush();
+      await loadEngine();
+      const texts = await Promise.all(files.map(async (f) => ({ name: f.name, text: await f.text() })));
+      const result = importDeluxeMenus(texts, ids);
+      const menus = result.menus.map((raw) => normalizeMenu(raw as Partial<Menu>, raw.id));
+      for (const m of menus) await api.writeFile(project.path, menuPath(m.id), serializeMenu(m));
+      await refresh();
+      if (menus.length > 0) adopt(menus[0]);
+      setImported(result);
+    } catch (e) {
+      fail(e);
+    }
+  };
+
   const remove = async (id: string) => {
     try {
       if (live.current.menu?.id === id) {
@@ -376,9 +397,14 @@ export function MenuEditor({ project, view = "design" }: { project: ProjectInfo;
       <aside className="flex min-h-0 flex-col border-r">
         <PanelTitle
           actions={
-            <IconButton title={t("menu.new")} onClick={() => setNewOpen(true)}>
-              <Plus />
-            </IconButton>
+            <>
+              <IconButton title={t("menu.import.button")} onClick={() => importInput.current?.click()}>
+                <FileInput />
+              </IconButton>
+              <IconButton title={t("menu.new")} onClick={() => setNewOpen(true)}>
+                <Plus />
+              </IconButton>
+            </>
           }
         >
           {t("modes.menus")}
@@ -493,10 +519,16 @@ export function MenuEditor({ project, view = "design" }: { project: ProjectInfo;
               <div className="max-w-sm rounded-xl border bg-card/90 p-6 text-center shadow-sm backdrop-blur">
                 <p className="font-medium">{t("menu.emptyTitle")}</p>
                 <p className="mt-1 text-sm text-muted-foreground">{t("menu.emptyText")}</p>
-                <Button className="mt-4" onClick={() => setNewOpen(true)}>
-                  <Plus data-icon="inline-start" />
-                  {t("menu.new")}
-                </Button>
+                <div className="mt-4 flex justify-center gap-2">
+                  <Button onClick={() => setNewOpen(true)}>
+                    <Plus data-icon="inline-start" />
+                    {t("menu.new")}
+                  </Button>
+                  <Button variant="outline" onClick={() => importInput.current?.click()}>
+                    <FileInput data-icon="inline-start" />
+                    {t("menu.import.short")}
+                  </Button>
+                </div>
               </div>
             )}
           </div>
@@ -559,6 +591,26 @@ export function MenuEditor({ project, view = "design" }: { project: ProjectInfo;
           void runExport(delivery, next);
         }}
         onClose={() => setExported(null)}
+      />
+      <ImportDialog
+        result={imported}
+        onOpen={(id) => {
+          setImported(null);
+          void open(id);
+        }}
+        onClose={() => setImported(null)}
+      />
+      <input
+        ref={importInput}
+        type="file"
+        accept=".yml,.yaml"
+        multiple
+        hidden
+        onChange={(e) => {
+          const files = [...(e.target.files ?? [])];
+          e.target.value = "";
+          void importFiles(files);
+        }}
       />
     </div>
   );

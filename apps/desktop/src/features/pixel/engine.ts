@@ -67,6 +67,7 @@ interface Wasm {
   nx_layer_set_name(id: number, index: number, ptr: number, len: number): number;
   nx_layer_import_png(id: number, namePtr: number, nameLen: number, ptr: number, len: number): number;
   nx_export(target: number, ptr: number, len: number): number;
+  nx_import_deluxemenus(ptr: number, len: number): number;
   nx_mc_atlas(ptr: number, len: number, icon: number): number;
   nx_font_load(ptr: number, len: number): number;
   nx_font_clear(): void;
@@ -437,6 +438,21 @@ export interface ExportProject {
 /** Who delivers background textures to players: a standalone pack or a pack plugin. */
 export const DELIVERIES = ["vanilla", "craftengine", "nexo", "oraxen", "itemsadder"] as const;
 export type Delivery = (typeof DELIVERIES)[number];
+
+export interface ImportResult {
+  /** In the neutral model; pass each through `normalizeMenu` before use. */
+  menus: { id: string; items: unknown[] }[];
+  /** What the menus had that the editor cannot hold. */
+  warnings: ExportWarning[];
+  /** Files that are not menus at all: name and reason. */
+  failed: [string, string][];
+}
+
+/** Reads DeluxeMenus menu files; imported menus never take an id from `taken`. */
+export function importDeluxeMenus(files: { name: string; text: string }[], taken: string[]): ImportResult {
+  check(withBytes(encoder.encode(JSON.stringify({ files, taken })), (p, n) => w().nx_import_deluxemenus(p, n)));
+  return JSON.parse(decoder.decode(takeResult())) as ImportResult;
+}
 
 /** Target codes of `nx_export`. */
 export const EXPORT_TARGET = { deluxemenus: 0, commandpanels: 1 } as const;
