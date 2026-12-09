@@ -1,0 +1,2722 @@
+[
+ {
+  "key": "main_menu",
+  "name": {
+   "ru": "Главное меню",
+   "en": "Main menu"
+  },
+  "menu": {
+   "schemaVersion": 1,
+   "id": "main_menu",
+   "title": "Главное меню",
+   "command": "main_menu",
+   "rows": 3,
+   "background": null,
+   "items": [
+    {
+     "id": "item_1",
+     "slots": [
+      10
+     ],
+     "material": "minecraft:compass",
+     "amount": 1,
+     "name": "&a&lРежимы",
+     "lore": [
+      "&7SkyBlock, BoxPvP, Gens",
+      "",
+      "&e▶ Выбрать режим"
+     ],
+     "modelData": null,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [
+       {
+        "type": "openMenu",
+        "value": "modes"
+       }
+      ],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_2",
+     "slots": [
+      11
+     ],
+     "material": "minecraft:leather_helmet",
+     "amount": 1,
+     "name": "&d&lГардероб",
+     "lore": [
+      "&7Шляпы, рюкзаки, аксессуары.",
+      "&7Работает во всех режимах.",
+      "",
+      "&e▶ Открыть"
+     ],
+     "modelData": null,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_3",
+     "slots": [
+      12
+     ],
+     "material": "minecraft:lead",
+     "amount": 1,
+     "name": "&a&lПитомцы",
+     "lore": [
+      "&7Основной + слоты поддержки,",
+      "&7хранилище и коллекция.",
+      "",
+      "&e▶ Открыть"
+     ],
+     "modelData": null,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_4",
+     "slots": [
+      13
+     ],
+     "material": "minecraft:player_head",
+     "amount": 1,
+     "name": "&f&l%player_name%",
+     "lore": [
+      "&7Ранг: &a✦ ",
+      "&7Время в игре: &f2h, 5m, 44s",
+      "&7Кристаллы: &b200",
+      "",
+      "&e▶ Мой профиль и прогресс"
+     ],
+     "modelData": null,
+     "glow": false,
+     "head": "%player_name%",
+     "actions": {
+      "left": [
+       {
+        "type": "openMenu",
+        "value": "profile"
+       }
+      ],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_5",
+     "slots": [
+      14
+     ],
+     "material": "minecraft:paper",
+     "amount": 1,
+     "name": "&6&lЕжедневные награды",
+     "lore": [
+      "&7Заходи каждый день —",
+      "&7получай кристаллы и бонусы за серию.",
+      "",
+      "&e▶ Открыть"
+     ],
+     "modelData": 920025,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_6",
+     "slots": [
+      15
+     ],
+     "material": "minecraft:paper",
+     "amount": 1,
+     "name": "&b&lМагазин кристаллов",
+     "lore": [
+      "&7Питомцы и косметика за кристаллы,",
+      "&7заработанные игрой.",
+      "&7Баланс: &b200",
+      "",
+      "&e▶ Открыть"
+     ],
+     "modelData": 920024,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [
+       {
+        "type": "openMenu",
+        "value": "shop"
+       }
+      ],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_7",
+     "slots": [
+      16
+     ],
+     "material": "minecraft:nether_star",
+     "amount": 1,
+     "name": "&5&lВ хаб",
+     "lore": [
+      "&7Вернуться в лобби сети."
+     ],
+     "modelData": null,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_8",
+     "slots": [
+      22
+     ],
+     "material": "minecraft:paper",
+     "amount": 1,
+     "name": "&cЗакрыть",
+     "lore": [],
+     "modelData": 920008,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    }
+   ]
+  }
+ },
+ {
+  "key": "modes",
+  "name": {
+   "ru": "Выбор режима",
+   "en": "Game mode selector"
+  },
+  "menu": {
+   "schemaVersion": 1,
+   "id": "modes",
+   "title": "Выбор режима",
+   "command": "modes",
+   "rows": 3,
+   "background": null,
+   "items": [
+    {
+     "id": "item_1",
+     "slots": [
+      11
+     ],
+     "material": "minecraft:grass_block",
+     "amount": 1,
+     "name": "&a&lSkyBlock Unlimited",
+     "lore": [
+      "&7Свой остров без ограничений.",
+      "&7Расширяй, автоматизируй, торгуй.",
+      "",
+      "&8• &fПрогресс — только игрой",
+      "&8• &fКосметика общая на всю сеть",
+      "",
+      "&e▶ Нажми, чтобы играть"
+     ],
+     "modelData": null,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_2",
+     "slots": [
+      13
+     ],
+     "material": "minecraft:diamond_sword",
+     "amount": 1,
+     "name": "&c&lBoxPvP",
+     "lore": [
+      "&7Копай, улучшай снаряжение,",
+      "&7сражайся за вершину рейтинга.",
+      "",
+      "&8• &fНикаких донат-китов",
+      "&8• &fСезоны и награды за топ",
+      "",
+      "&e▶ Нажми, чтобы играть"
+     ],
+     "modelData": null,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_3",
+     "slots": [
+      15
+     ],
+     "material": "minecraft:beacon",
+     "amount": 1,
+     "name": "&b&lGens",
+     "lore": [
+      "&7Ставь генераторы, улучшай их,",
+      "&7делай перерождения.",
+      "",
+      "&8• &fМножители — только за прогресс",
+      "&8• &fЕжедневные квесты и события",
+      "",
+      "&e▶ Нажми, чтобы играть"
+     ],
+     "modelData": null,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_4",
+     "slots": [
+      22
+     ],
+     "material": "minecraft:compass",
+     "amount": 1,
+     "name": "&7Назад в меню",
+     "lore": [],
+     "modelData": null,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [
+       {
+        "type": "openMenu",
+        "value": "main_menu"
+       }
+      ],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    }
+   ]
+  }
+ },
+ {
+  "key": "profile",
+  "name": {
+   "ru": "Профиль и ранги",
+   "en": "Profile and ranks"
+  },
+  "menu": {
+   "schemaVersion": 1,
+   "id": "profile",
+   "title": "Мой профиль",
+   "command": "profile",
+   "rows": 3,
+   "background": null,
+   "items": [
+    {
+     "id": "item_1",
+     "slots": [
+      10
+     ],
+     "material": "minecraft:player_head",
+     "amount": 1,
+     "name": "&f&l%player_name%",
+     "lore": [
+      "&7Ранг: &a✦ ",
+      "&7Время в игре &8(этот режим)&7: &f2h, 6m",
+      "&7Кристаллы: &b200",
+      "",
+      "&8Ранги ниже открываются только игрой."
+     ],
+     "modelData": null,
+     "glow": false,
+     "head": "%player_name%",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_2",
+     "slots": [
+      11
+     ],
+     "material": "minecraft:paper",
+     "amount": 1,
+     "name": "&a✦ Исследователь ✔ получен",
+     "lore": [
+      "&7Награда: &f200 кристаллов, 1 яйцо, 3-й слот питомца, косметика A"
+     ],
+     "modelData": 920006,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_3",
+     "slots": [
+      12
+     ],
+     "material": "minecraft:paper",
+     "amount": 1,
+     "name": "&b✦✦ Ветеран &7— 50 ч игры",
+     "lore": [
+      "&7Награда: &f500 кристаллов, 2 яйца, косметика B",
+      "",
+      "&7Сейчас: &f2h, 6m"
+     ],
+     "modelData": 920012,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_4",
+     "slots": [
+      13
+     ],
+     "material": "minecraft:paper",
+     "amount": 1,
+     "name": "&6✦✦✦ Легенда &7— 150 ч игры",
+     "lore": [
+      "&7Награда: &f1500 кристаллов, 3 яйца, 4-й слот питомца, корона",
+      "",
+      "&7Сейчас: &f2h, 6m"
+     ],
+     "modelData": 920012,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_5",
+     "slots": [
+      15
+     ],
+     "material": "minecraft:paper",
+     "amount": 1,
+     "name": "&b&lКристаллы: 200",
+     "lore": [
+      "&7Как заработать:",
+      "&8• &f/daily &7— каждый день + бонус за серию",
+      "&8• &fновые ранги за время игры",
+      "",
+      "&e▶ В магазин"
+     ],
+     "modelData": 920024,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [
+       {
+        "type": "openMenu",
+        "value": "shop"
+       }
+      ],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_6",
+     "slots": [
+      16
+     ],
+     "material": "minecraft:paper",
+     "amount": 1,
+     "name": "&6&lЕжедневная награда",
+     "lore": [
+      "&e▶ Открыть /daily"
+     ],
+     "modelData": 920025,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_7",
+     "slots": [
+      22
+     ],
+     "material": "minecraft:paper",
+     "amount": 1,
+     "name": "&7Назад",
+     "lore": [],
+     "modelData": 920002,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [
+       {
+        "type": "openMenu",
+        "value": "main_menu"
+       }
+      ],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    }
+   ]
+  }
+ },
+ {
+  "key": "shop",
+  "name": {
+   "ru": "Магазин за валюту",
+   "en": "Currency shop"
+  },
+  "menu": {
+   "schemaVersion": 1,
+   "id": "shop",
+   "title": "Магазин кристаллов",
+   "command": "shop",
+   "rows": 6,
+   "background": null,
+   "items": [
+    {
+     "id": "item_1",
+     "slots": [
+      4
+     ],
+     "material": "minecraft:paper",
+     "amount": 1,
+     "name": "&b&lБаланс: 200 кристаллов",
+     "lore": [
+      "&7Кристаллы зарабатываются игрой:",
+      "&8• &f/daily&7, серии входов, новые ранги.",
+      "&8Донатом кристаллы не продаются."
+     ],
+     "modelData": 920024,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_2",
+     "slots": [
+      11
+     ],
+     "material": "minecraft:paper",
+     "amount": 1,
+     "name": "&d&lЯйцо питомца x1",
+     "lore": [
+      "&7Вылупляется случайный питомец",
+      "&7из 32 видов, редкость — от Common до &dMythic&7.",
+      "&8Все питомцы получаются только шансом.",
+      "",
+      "&7Цена: &b500 кристаллов",
+      "&e▶ Нажми, чтобы купить"
+     ],
+     "modelData": 920026,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_3",
+     "slots": [
+      13
+     ],
+     "material": "minecraft:paper",
+     "amount": 3,
+     "name": "&d&lЯйцо питомца x3",
+     "lore": [
+      "&7Вылупляется случайный питомец",
+      "&7из 32 видов, редкость — от Common до &dMythic&7.",
+      "&8Все питомцы получаются только шансом.",
+      "",
+      "&7Цена: &b1400 кристаллов",
+      "&e▶ Нажми, чтобы купить"
+     ],
+     "modelData": 920026,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_4",
+     "slots": [
+      15
+     ],
+     "material": "minecraft:paper",
+     "amount": 10,
+     "name": "&d&lЯйцо питомца x10",
+     "lore": [
+      "&7Вылупляется случайный питомец",
+      "&7из 32 видов, редкость — от Common до &dMythic&7.",
+      "&8Все питомцы получаются только шансом.",
+      "",
+      "&7Цена: &b4500 кристаллов",
+      "&e▶ Нажми, чтобы купить"
+     ],
+     "modelData": 920026,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_5",
+     "slots": [
+      28
+     ],
+     "material": "minecraft:copper_ingot",
+     "amount": 1,
+     "name": "&fКовбойская шляпа",
+     "lore": [
+      "&8Гардероб · набор A",
+      "",
+      "&a✔ Уже есть"
+     ],
+     "modelData": 3,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_6",
+     "slots": [
+      29
+     ],
+     "material": "minecraft:copper_ingot",
+     "amount": 1,
+     "name": "&fСоломенная шляпа",
+     "lore": [
+      "&8Гардероб · набор A",
+      "",
+      "&a✔ Уже есть"
+     ],
+     "modelData": 10,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_7",
+     "slots": [
+      30
+     ],
+     "material": "minecraft:copper_ingot",
+     "amount": 1,
+     "name": "&fГрибная шляпа",
+     "lore": [
+      "&8Гардероб · набор A",
+      "",
+      "&a✔ Уже есть"
+     ],
+     "modelData": 5,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_8",
+     "slots": [
+      31
+     ],
+     "material": "minecraft:copper_ingot",
+     "amount": 1,
+     "name": "&fКепка с пропеллером",
+     "lore": [
+      "&8Гардероб · набор A",
+      "",
+      "&a✔ Уже есть"
+     ],
+     "modelData": 6,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_9",
+     "slots": [
+      32
+     ],
+     "material": "minecraft:copper_ingot",
+     "amount": 1,
+     "name": "&fСтроительная каска",
+     "lore": [
+      "&8Гардероб · набор A",
+      "",
+      "&a✔ Уже есть"
+     ],
+     "modelData": 7,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_10",
+     "slots": [
+      33
+     ],
+     "material": "minecraft:copper_ingot",
+     "amount": 1,
+     "name": "&fЗаячьи ушки",
+     "lore": [
+      "&8Гардероб · набор A",
+      "",
+      "&a✔ Уже есть"
+     ],
+     "modelData": 18,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_11",
+     "slots": [
+      37
+     ],
+     "material": "minecraft:copper_ingot",
+     "amount": 1,
+     "name": "&fШапка эльфа",
+     "lore": [
+      "&8Гардероб · набор B",
+      "",
+      "&7Цена: &b350 кристаллов",
+      "&e▶ Нажми, чтобы купить"
+     ],
+     "modelData": 4,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_12",
+     "slots": [
+      38
+     ],
+     "material": "minecraft:copper_ingot",
+     "amount": 1,
+     "name": "&fСомбреро",
+     "lore": [
+      "&8Гардероб · набор B",
+      "",
+      "&7Цена: &b350 кристаллов",
+      "&e▶ Нажми, чтобы купить"
+     ],
+     "modelData": 8,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_13",
+     "slots": [
+      39
+     ],
+     "material": "minecraft:copper_ingot",
+     "amount": 1,
+     "name": "&fЦилиндр",
+     "lore": [
+      "&8Гардероб · набор B",
+      "",
+      "&7Цена: &b350 кристаллов",
+      "&e▶ Нажми, чтобы купить"
+     ],
+     "modelData": 12,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_14",
+     "slots": [
+      40
+     ],
+     "material": "minecraft:copper_ingot",
+     "amount": 1,
+     "name": "&fВысокий цилиндр",
+     "lore": [
+      "&8Гардероб · набор B",
+      "",
+      "&7Цена: &b350 кристаллов",
+      "&e▶ Нажми, чтобы купить"
+     ],
+     "modelData": 11,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_15",
+     "slots": [
+      41
+     ],
+     "material": "minecraft:copper_ingot",
+     "amount": 1,
+     "name": "&fГолова лягушки",
+     "lore": [
+      "&8Гардероб · набор B",
+      "",
+      "&7Цена: &b350 кристаллов",
+      "&e▶ Нажми, чтобы купить"
+     ],
+     "modelData": 19,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_16",
+     "slots": [
+      42
+     ],
+     "material": "minecraft:copper_ingot",
+     "amount": 1,
+     "name": "&fВолчий хвост",
+     "lore": [
+      "&8Гардероб · набор B",
+      "",
+      "&7Цена: &b350 кристаллов",
+      "&e▶ Нажми, чтобы купить"
+     ],
+     "modelData": 202,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_17",
+     "slots": [
+      49
+     ],
+     "material": "minecraft:paper",
+     "amount": 1,
+     "name": "&7Назад",
+     "lore": [],
+     "modelData": 920002,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [
+       {
+        "type": "openMenu",
+        "value": "main_menu"
+       }
+      ],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    }
+   ]
+  }
+ },
+ {
+  "key": "wardrobe",
+  "name": {
+   "ru": "Гардероб: категории",
+   "en": "Wardrobe: categories"
+  },
+  "menu": {
+   "schemaVersion": 1,
+   "id": "wardrobe",
+   "title": "Гардероб",
+   "command": "wardrobe",
+   "rows": 6,
+   "background": null,
+   "items": [
+    {
+     "id": "item_1",
+     "slots": [
+      10
+     ],
+     "material": "minecraft:copper_ingot",
+     "amount": 1,
+     "name": "&dГоловной убор",
+     "lore": [
+      "&d× &f3D модель будет отображаться на Вашей голове.",
+      "",
+      "&fВыбрано сейчас: &7ничего",
+      "&fОткрыто аксессуаров: &e0&7/&e35",
+      "",
+      "&6[Нажмите, чтобы посмотреть]"
+     ],
+     "modelData": 1,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [
+       {
+        "type": "openMenu",
+        "value": "catalog"
+       }
+      ],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_2",
+     "slots": [
+      12
+     ],
+     "material": "minecraft:potion",
+     "amount": 1,
+     "name": "&dНа теле",
+     "lore": [
+      "&d× &f3D модель будет отображаться на Вашем теле.",
+      "",
+      "&fВыбрано сейчас: &7ничего",
+      "&fОткрыто аксессуаров: &e0&7/&e5",
+      "",
+      "&6[Нажмите, чтобы посмотреть]"
+     ],
+     "modelData": 200000,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_3",
+     "slots": [
+      14
+     ],
+     "material": "minecraft:potion",
+     "amount": 1,
+     "name": "&dКрылья",
+     "lore": [
+      "&d× &f3D модель будет отображаться на Вашей спине.",
+      "",
+      "&fВыбрано сейчас: &7ничего",
+      "&fОткрыто аксессуаров: &e0&7/&e26",
+      "",
+      "&6[Нажмите, чтобы посмотреть]"
+     ],
+     "modelData": 9925268,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_4",
+     "slots": [
+      16
+     ],
+     "material": "minecraft:copper_ingot",
+     "amount": 1,
+     "name": "&dСпина",
+     "lore": [
+      "&d× &fРюкзаки, плащи и хвосты на Вашей спине.",
+      "",
+      "&fВыбрано сейчас: &7ничего",
+      "&fОткрыто аксессуаров: &e0&7/&e10",
+      "",
+      "&6[Нажмите, чтобы посмотреть]"
+     ],
+     "modelData": 203,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_5",
+     "slots": [
+      21
+     ],
+     "material": "minecraft:potion",
+     "amount": 1,
+     "name": "&dВоздушные шары",
+     "lore": [
+      "&d× &fШарик будет летать рядом с Вами.",
+      "",
+      "&fВыбрано сейчас: &7ничего",
+      "&fОткрыто аксессуаров: &e0&7/&e4",
+      "",
+      "&6[Нажмите, чтобы посмотреть]"
+     ],
+     "modelData": 400015,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_6",
+     "slots": [
+      23
+     ],
+     "material": "minecraft:copper_ingot",
+     "amount": 1,
+     "name": "&dВ руке",
+     "lore": [
+      "&d× &f3D модель будет у Вас в левой руке.",
+      "",
+      "&fВыбрано сейчас: &7ничего",
+      "&fОткрыто аксессуаров: &e0&7/&e8",
+      "",
+      "&6[Нажмите, чтобы посмотреть]"
+     ],
+     "modelData": 301,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_7",
+     "slots": [
+      28
+     ],
+     "material": "minecraft:diamond_sword",
+     "amount": 1,
+     "name": "&dМеч",
+     "lore": [
+      "&d× &fМеч будет заменён на кастомную модель.",
+      "",
+      "&fВыбрано сейчас: &7ничего",
+      "&fОткрыто аксессуаров: &e0&7/&e8",
+      "",
+      "&6[Нажмите, чтобы посмотреть]"
+     ],
+     "modelData": null,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_8",
+     "slots": [
+      29
+     ],
+     "material": "minecraft:diamond_pickaxe",
+     "amount": 1,
+     "name": "&dКирка",
+     "lore": [
+      "&d× &fКирка будет заменена на кастомную модель.",
+      "",
+      "&fВыбрано сейчас: &7ничего",
+      "&fОткрыто аксессуаров: &e0&7/&e3",
+      "",
+      "&6[Нажмите, чтобы посмотреть]"
+     ],
+     "modelData": null,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_9",
+     "slots": [
+      30
+     ],
+     "material": "minecraft:diamond_axe",
+     "amount": 1,
+     "name": "&dТопор",
+     "lore": [
+      "&d× &fТопор будет заменён на кастомную модель.",
+      "",
+      "&fВыбрано сейчас: &7ничего",
+      "&fОткрыто аксессуаров: &e0&7/&e6",
+      "",
+      "&6[Нажмите, чтобы посмотреть]"
+     ],
+     "modelData": null,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_10",
+     "slots": [
+      31
+     ],
+     "material": "minecraft:diamond_shovel",
+     "amount": 1,
+     "name": "&dЛопата",
+     "lore": [
+      "&d× &fЛопата будет заменена на кастомную модель.",
+      "",
+      "&fВыбрано сейчас: &7ничего",
+      "&fОткрыто аксессуаров: &e0&7/&e3",
+      "",
+      "&6[Нажмите, чтобы посмотреть]"
+     ],
+     "modelData": null,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_11",
+     "slots": [
+      32
+     ],
+     "material": "minecraft:diamond_hoe",
+     "amount": 1,
+     "name": "&dМотыга",
+     "lore": [
+      "&d× &fМотыга будет заменена на кастомную модель.",
+      "",
+      "&fВыбрано сейчас: &7ничего",
+      "&fОткрыто аксессуаров: &e0&7/&e3",
+      "",
+      "&6[Нажмите, чтобы посмотреть]"
+     ],
+     "modelData": null,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_12",
+     "slots": [
+      33
+     ],
+     "material": "minecraft:diamond_spear",
+     "amount": 1,
+     "name": "&dКопьё",
+     "lore": [
+      "&d× &fКопьё будет заменено на кастомную модель.",
+      "",
+      "&fВыбрано сейчас: &7ничего",
+      "&fОткрыто аксессуаров: &e0&7/&e3",
+      "",
+      "&6[Нажмите, чтобы посмотреть]"
+     ],
+     "modelData": null,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_13",
+     "slots": [
+      34
+     ],
+     "material": "minecraft:bow",
+     "amount": 1,
+     "name": "&dЛук",
+     "lore": [
+      "&d× &fЛук будет заменён на кастомную модель.",
+      "",
+      "&fВыбрано сейчас: &7ничего",
+      "&fОткрыто аксессуаров: &e0&7/&e4",
+      "",
+      "&6[Нажмите, чтобы посмотреть]"
+     ],
+     "modelData": null,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_14",
+     "slots": [
+      38
+     ],
+     "material": "minecraft:crossbow",
+     "amount": 1,
+     "name": "&dАрбалет",
+     "lore": [
+      "&d× &fАрбалет будет заменён на кастомную модель.",
+      "",
+      "&fВыбрано сейчас: &7ничего",
+      "&fОткрыто аксессуаров: &e0&7/&e1",
+      "",
+      "&6[Нажмите, чтобы посмотреть]"
+     ],
+     "modelData": null,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_15",
+     "slots": [
+      39
+     ],
+     "material": "minecraft:trident",
+     "amount": 1,
+     "name": "&dТрезубец",
+     "lore": [
+      "&d× &fТрезубец будет заменён на кастомную модель.",
+      "",
+      "&fВыбрано сейчас: &7ничего",
+      "&fОткрыто аксессуаров: &e0&7/&e0",
+      "",
+      "&8Скины появятся в следующих обновлениях.",
+      "",
+      "&6[Нажмите, чтобы посмотреть]"
+     ],
+     "modelData": null,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_16",
+     "slots": [
+      40
+     ],
+     "material": "minecraft:mace",
+     "amount": 1,
+     "name": "&dБулава",
+     "lore": [
+      "&d× &fБулава будет заменена на кастомную модель.",
+      "",
+      "&fВыбрано сейчас: &7ничего",
+      "&fОткрыто аксессуаров: &e0&7/&e1",
+      "",
+      "&6[Нажмите, чтобы посмотреть]"
+     ],
+     "modelData": null,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_17",
+     "slots": [
+      41
+     ],
+     "material": "minecraft:fishing_rod",
+     "amount": 1,
+     "name": "&dУдочка",
+     "lore": [
+      "&d× &fУдочка будет заменена на кастомную модель.",
+      "",
+      "&fВыбрано сейчас: &7ничего",
+      "&fОткрыто аксессуаров: &e0&7/&e1",
+      "",
+      "&6[Нажмите, чтобы посмотреть]"
+     ],
+     "modelData": null,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_18",
+     "slots": [
+      42
+     ],
+     "material": "minecraft:shield",
+     "amount": 1,
+     "name": "&dЩит",
+     "lore": [
+      "&d× &fЩит будет заменён на кастомную модель.",
+      "",
+      "&fВыбрано сейчас: &7ничего",
+      "&fОткрыто аксессуаров: &e0&7/&e1",
+      "",
+      "&6[Нажмите, чтобы посмотреть]"
+     ],
+     "modelData": null,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_19",
+     "slots": [
+      45
+     ],
+     "material": "minecraft:spyglass",
+     "amount": 1,
+     "name": "&dВидимость аксессуаров",
+     "lore": [
+      "&d× &fПри выключении аксессуары скрыты",
+      "&f(никто их не видит, они остаются надетыми).",
+      "",
+      "&fСтатус: &aвключена",
+      "",
+      "&6[Нажмите, чтобы изменить]"
+     ],
+     "modelData": null,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_20",
+     "slots": [
+      46
+     ],
+     "material": "minecraft:paper",
+     "amount": 1,
+     "name": "&dУбрать все аксессуары",
+     "lore": [
+      "&d× &fВся активная косметика будет снята.",
+      "",
+      "&6[Нажмите, чтобы убрать]"
+     ],
+     "modelData": 920007,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_21",
+     "slots": [
+      49
+     ],
+     "material": "minecraft:paper",
+     "amount": 1,
+     "name": "&b&lКристаллы: 200",
+     "lore": [
+      "&7Косметика открывается за &bкристаллы&7.",
+      "&7Только внешний вид — без бонусов.",
+      "",
+      "&7Открыто всего: &f0&7/&f122",
+      "",
+      "&7Кристаллы: &f/daily&7, ранги, игра в режимах."
+     ],
+     "modelData": 920028,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_22",
+     "slots": [
+      53
+     ],
+     "material": "minecraft:paper",
+     "amount": 1,
+     "name": "&aВернуться обратно",
+     "lore": [],
+     "modelData": 920002,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    }
+   ]
+  }
+ },
+ {
+  "key": "catalog",
+  "name": {
+   "ru": "Каталог со страницами",
+   "en": "Paged catalogue"
+  },
+  "menu": {
+   "schemaVersion": 1,
+   "id": "catalog",
+   "title": "Головной убор",
+   "command": "catalog",
+   "rows": 6,
+   "background": null,
+   "items": [
+    {
+     "id": "item_1",
+     "slots": [
+      10
+     ],
+     "material": "minecraft:copper_ingot",
+     "amount": 1,
+     "name": "&fКорона",
+     "lore": [
+      "&fЦена: &b800 кристаллов",
+      "&fОткрыто: &c✘",
+      "&fВладеет &e0 &fигроков.",
+      "",
+      "&c[Не хватает 600 кристаллов]",
+      "&6[Нажмите &eПКМ &6для предпросмотра]"
+     ],
+     "modelData": 1,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_2",
+     "slots": [
+      11
+     ],
+     "material": "minecraft:copper_ingot",
+     "amount": 1,
+     "name": "&fШлем-медведь",
+     "lore": [
+      "&fЦена: &b300 кристаллов",
+      "&fОткрыто: &c✘",
+      "&fВладеет &e0 &fигроков.",
+      "",
+      "&c[Не хватает 100 кристаллов]",
+      "&6[Нажмите &eПКМ &6для предпросмотра]"
+     ],
+     "modelData": 2,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_3",
+     "slots": [
+      12
+     ],
+     "material": "minecraft:copper_ingot",
+     "amount": 1,
+     "name": "&fКовбойская шляпа",
+     "lore": [
+      "&fЦена: &b300 кристаллов",
+      "&fОткрыто: &c✘",
+      "&fВладеет &e0 &fигроков.",
+      "",
+      "&c[Не хватает 100 кристаллов]",
+      "&6[Нажмите &eПКМ &6для предпросмотра]"
+     ],
+     "modelData": 3,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_4",
+     "slots": [
+      13
+     ],
+     "material": "minecraft:copper_ingot",
+     "amount": 1,
+     "name": "&fШапка эльфа",
+     "lore": [
+      "&fЦена: &b300 кристаллов",
+      "&fОткрыто: &c✘",
+      "&fВладеет &e0 &fигроков.",
+      "",
+      "&c[Не хватает 100 кристаллов]",
+      "&6[Нажмите &eПКМ &6для предпросмотра]"
+     ],
+     "modelData": 4,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_5",
+     "slots": [
+      14
+     ],
+     "material": "minecraft:copper_ingot",
+     "amount": 1,
+     "name": "&fГрибная шляпа",
+     "lore": [
+      "&fЦена: &b300 кристаллов",
+      "&fОткрыто: &c✘",
+      "&fВладеет &e0 &fигроков.",
+      "",
+      "&c[Не хватает 100 кристаллов]",
+      "&6[Нажмите &eПКМ &6для предпросмотра]"
+     ],
+     "modelData": 5,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_6",
+     "slots": [
+      15
+     ],
+     "material": "minecraft:copper_ingot",
+     "amount": 1,
+     "name": "&fКепка с пропеллером",
+     "lore": [
+      "&fЦена: &b300 кристаллов",
+      "&fОткрыто: &c✘",
+      "&fВладеет &e0 &fигроков.",
+      "",
+      "&c[Не хватает 100 кристаллов]",
+      "&6[Нажмите &eПКМ &6для предпросмотра]"
+     ],
+     "modelData": 6,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_7",
+     "slots": [
+      16
+     ],
+     "material": "minecraft:copper_ingot",
+     "amount": 1,
+     "name": "&fСтроительная каска",
+     "lore": [
+      "&fЦена: &b300 кристаллов",
+      "&fОткрыто: &c✘",
+      "&fВладеет &e0 &fигроков.",
+      "",
+      "&c[Не хватает 100 кристаллов]",
+      "&6[Нажмите &eПКМ &6для предпросмотра]"
+     ],
+     "modelData": 7,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_8",
+     "slots": [
+      19
+     ],
+     "material": "minecraft:copper_ingot",
+     "amount": 1,
+     "name": "&fСомбреро",
+     "lore": [
+      "&fЦена: &b300 кристаллов",
+      "&fОткрыто: &c✘",
+      "&fВладеет &e0 &fигроков.",
+      "",
+      "&c[Не хватает 100 кристаллов]",
+      "&6[Нажмите &eПКМ &6для предпросмотра]"
+     ],
+     "modelData": 8,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_9",
+     "slots": [
+      20
+     ],
+     "material": "minecraft:copper_ingot",
+     "amount": 1,
+     "name": "&fПротивогаз сталкера",
+     "lore": [
+      "&fЦена: &b300 кристаллов",
+      "&fОткрыто: &c✘",
+      "&fВладеет &e0 &fигроков.",
+      "",
+      "&c[Не хватает 100 кристаллов]",
+      "&6[Нажмите &eПКМ &6для предпросмотра]"
+     ],
+     "modelData": 9,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_10",
+     "slots": [
+      21
+     ],
+     "material": "minecraft:copper_ingot",
+     "amount": 1,
+     "name": "&fСоломенная шляпа",
+     "lore": [
+      "&fЦена: &b300 кристаллов",
+      "&fОткрыто: &c✘",
+      "&fВладеет &e0 &fигроков.",
+      "",
+      "&c[Не хватает 100 кристаллов]",
+      "&6[Нажмите &eПКМ &6для предпросмотра]"
+     ],
+     "modelData": 10,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_11",
+     "slots": [
+      22
+     ],
+     "material": "minecraft:copper_ingot",
+     "amount": 1,
+     "name": "&fВысокий цилиндр",
+     "lore": [
+      "&fЦена: &b300 кристаллов",
+      "&fОткрыто: &c✘",
+      "&fВладеет &e0 &fигроков.",
+      "",
+      "&c[Не хватает 100 кристаллов]",
+      "&6[Нажмите &eПКМ &6для предпросмотра]"
+     ],
+     "modelData": 11,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_12",
+     "slots": [
+      23
+     ],
+     "material": "minecraft:copper_ingot",
+     "amount": 1,
+     "name": "&fЦилиндр",
+     "lore": [
+      "&fЦена: &b300 кристаллов",
+      "&fОткрыто: &c✘",
+      "&fВладеет &e0 &fигроков.",
+      "",
+      "&c[Не хватает 100 кристаллов]",
+      "&6[Нажмите &eПКМ &6для предпросмотра]"
+     ],
+     "modelData": 12,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_13",
+     "slots": [
+      24
+     ],
+     "material": "minecraft:copper_ingot",
+     "amount": 1,
+     "name": "&fНовогодняя шапка 2023",
+     "lore": [
+      "&fЦена: &b600 кристаллов",
+      "&fОткрыто: &c✘",
+      "&fВладеет &e0 &fигроков.",
+      "",
+      "&c[Не хватает 400 кристаллов]",
+      "&6[Нажмите &eПКМ &6для предпросмотра]"
+     ],
+     "modelData": 13,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_14",
+     "slots": [
+      25
+     ],
+     "material": "minecraft:copper_ingot",
+     "amount": 1,
+     "name": "&fШлем-волк",
+     "lore": [
+      "&fЦена: &b300 кристаллов",
+      "&fОткрыто: &c✘",
+      "&fВладеет &e0 &fигроков.",
+      "",
+      "&c[Не хватает 100 кристаллов]",
+      "&6[Нажмите &eПКМ &6для предпросмотра]"
+     ],
+     "modelData": 14,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_15",
+     "slots": [
+      28
+     ],
+     "material": "minecraft:copper_ingot",
+     "amount": 1,
+     "name": "&fГолова мишки",
+     "lore": [
+      "&fЦена: &b300 кристаллов",
+      "&fОткрыто: &c✘",
+      "&fВладеет &e0 &fигроков.",
+      "",
+      "&c[Не хватает 100 кристаллов]",
+      "&6[Нажмите &eПКМ &6для предпросмотра]"
+     ],
+     "modelData": 15,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_16",
+     "slots": [
+      29
+     ],
+     "material": "minecraft:copper_ingot",
+     "amount": 1,
+     "name": "&fГолова-коробка",
+     "lore": [
+      "&fЦена: &b300 кристаллов",
+      "&fОткрыто: &c✘",
+      "&fВладеет &e0 &fигроков.",
+      "",
+      "&c[Не хватает 100 кристаллов]",
+      "&6[Нажмите &eПКМ &6для предпросмотра]"
+     ],
+     "modelData": 16,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_17",
+     "slots": [
+      30
+     ],
+     "material": "minecraft:copper_ingot",
+     "amount": 1,
+     "name": "&fГолова-книга",
+     "lore": [
+      "&fЦена: &b300 кристаллов",
+      "&fОткрыто: &c✘",
+      "&fВладеет &e0 &fигроков.",
+      "",
+      "&c[Не хватает 100 кристаллов]",
+      "&6[Нажмите &eПКМ &6для предпросмотра]"
+     ],
+     "modelData": 17,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_18",
+     "slots": [
+      31
+     ],
+     "material": "minecraft:copper_ingot",
+     "amount": 1,
+     "name": "&fЗаячьи ушки",
+     "lore": [
+      "&fЦена: &b300 кристаллов",
+      "&fОткрыто: &c✘",
+      "&fВладеет &e0 &fигроков.",
+      "",
+      "&c[Не хватает 100 кристаллов]",
+      "&6[Нажмите &eПКМ &6для предпросмотра]"
+     ],
+     "modelData": 18,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_19",
+     "slots": [
+      32
+     ],
+     "material": "minecraft:copper_ingot",
+     "amount": 1,
+     "name": "&fГолова лягушки",
+     "lore": [
+      "&fЦена: &b300 кристаллов",
+      "&fОткрыто: &c✘",
+      "&fВладеет &e0 &fигроков.",
+      "",
+      "&c[Не хватает 100 кристаллов]",
+      "&6[Нажмите &eПКМ &6для предпросмотра]"
+     ],
+     "modelData": 19,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_20",
+     "slots": [
+      33
+     ],
+     "material": "minecraft:copper_ingot",
+     "amount": 1,
+     "name": "&fШлем-динозавр",
+     "lore": [
+      "&fЦена: &b600 кристаллов",
+      "&fОткрыто: &c✘",
+      "&fВладеет &e0 &fигроков.",
+      "",
+      "&c[Не хватает 400 кристаллов]",
+      "&6[Нажмите &eПКМ &6для предпросмотра]"
+     ],
+     "modelData": 20,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_21",
+     "slots": [
+      34
+     ],
+     "material": "minecraft:potion",
+     "amount": 1,
+     "name": "&fШапка-аксолотль &b(синяя)",
+     "lore": [
+      "&fЦена: &b300 кристаллов",
+      "&fОткрыто: &c✘",
+      "&fВладеет &e0 &fигроков.",
+      "",
+      "&c[Не хватает 100 кристаллов]",
+      "&6[Нажмите &eПКМ &6для предпросмотра]"
+     ],
+     "modelData": 200006,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_22",
+     "slots": [
+      37
+     ],
+     "material": "minecraft:potion",
+     "amount": 1,
+     "name": "&fШапка-аксолотль &3(бирюзовая)",
+     "lore": [
+      "&fЦена: &b300 кристаллов",
+      "&fОткрыто: &c✘",
+      "&fВладеет &e0 &fигроков.",
+      "",
+      "&c[Не хватает 100 кристаллов]",
+      "&6[Нажмите &eПКМ &6для предпросмотра]"
+     ],
+     "modelData": 200007,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_23",
+     "slots": [
+      38
+     ],
+     "material": "minecraft:potion",
+     "amount": 1,
+     "name": "&fШапка-аксолотль &6(золотая)",
+     "lore": [
+      "&fЦена: &b700 кристаллов",
+      "&fОткрыто: &c✘",
+      "&fВладеет &e1 &fигроков.",
+      "",
+      "&c[Не хватает 500 кристаллов]",
+      "&6[Нажмите &eПКМ &6для предпросмотра]"
+     ],
+     "modelData": 200008,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_24",
+     "slots": [
+      39
+     ],
+     "material": "minecraft:potion",
+     "amount": 1,
+     "name": "&fШапка-аксолотль &d(Люси)",
+     "lore": [
+      "&fЦена: &b700 кристаллов",
+      "&fОткрыто: &c✘",
+      "&fВладеет &e0 &fигроков.",
+      "",
+      "&c[Не хватает 500 кристаллов]",
+      "&6[Нажмите &eПКМ &6для предпросмотра]"
+     ],
+     "modelData": 200009,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_25",
+     "slots": [
+      40
+     ],
+     "material": "minecraft:potion",
+     "amount": 1,
+     "name": "&fШапка-аксолотль &#A0522D(дикая)",
+     "lore": [
+      "&fЦена: &b300 кристаллов",
+      "&fОткрыто: &c✘",
+      "&fВладеет &e0 &fигроков.",
+      "",
+      "&c[Не хватает 100 кристаллов]",
+      "&6[Нажмите &eПКМ &6для предпросмотра]"
+     ],
+     "modelData": 200010,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_26",
+     "slots": [
+      41
+     ],
+     "material": "minecraft:potion",
+     "amount": 1,
+     "name": "&fТехноблейд",
+     "lore": [
+      "&fЦена: &b600 кристаллов",
+      "&fОткрыто: &c✘",
+      "&fВладеет &e0 &fигроков.",
+      "",
+      "&c[Не хватает 400 кристаллов]",
+      "&6[Нажмите &eПКМ &6для предпросмотра]"
+     ],
+     "modelData": 200011,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_27",
+     "slots": [
+      42
+     ],
+     "material": "minecraft:potion",
+     "amount": 1,
+     "name": "&fСпящая снежная лиса",
+     "lore": [
+      "&fЦена: &b300 кристаллов",
+      "&fОткрыто: &c✘",
+      "&fВладеет &e0 &fигроков.",
+      "",
+      "&c[Не хватает 100 кристаллов]",
+      "&6[Нажмите &eПКМ &6для предпросмотра]"
+     ],
+     "modelData": 400005,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_28",
+     "slots": [
+      43
+     ],
+     "material": "minecraft:potion",
+     "amount": 1,
+     "name": "&fКовбойская шляпа",
+     "lore": [
+      "&fЦена: &b300 кристаллов",
+      "&fОткрыто: &c✘",
+      "&fВладеет &e0 &fигроков.",
+      "",
+      "&c[Не хватает 100 кристаллов]",
+      "&6[Нажмите &eПКМ &6для предпросмотра]"
+     ],
+     "modelData": 300003,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_29",
+     "slots": [
+      45
+     ],
+     "material": "minecraft:hopper",
+     "amount": 1,
+     "name": "&dФильтр",
+     "lore": [
+      "&fТекущий: &eвсе аксессуары",
+      "",
+      "&6[Нажмите, чтобы изменить]"
+     ],
+     "modelData": null,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_30",
+     "slots": [
+      46
+     ],
+     "material": "minecraft:book",
+     "amount": 1,
+     "name": "&dВариант аксессуара",
+     "lore": [
+      "&6- &e&nВсе",
+      "&f- Имеет цветовую палитру",
+      "&f- Стандартный",
+      "",
+      "&6[Нажмите, чтобы изменить]"
+     ],
+     "modelData": null,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_31",
+     "slots": [
+      49
+     ],
+     "material": "minecraft:paper",
+     "amount": 1,
+     "name": "&b&lКристаллы: 200",
+     "lore": [
+      "&7Открыто: &f0&7/&f35"
+     ],
+     "modelData": 920028,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_32",
+     "slots": [
+      50
+     ],
+     "material": "minecraft:paper",
+     "amount": 1,
+     "name": "&eВперёд",
+     "lore": [
+      "&7Страница 2/2"
+     ],
+     "modelData": 920003,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_33",
+     "slots": [
+      53
+     ],
+     "material": "minecraft:paper",
+     "amount": 1,
+     "name": "&aВернуться обратно",
+     "lore": [],
+     "modelData": 920002,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [
+       {
+        "type": "openMenu",
+        "value": "wardrobe"
+       }
+      ],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    }
+   ]
+  }
+ },
+ {
+  "key": "pets",
+  "name": {
+   "ru": "Питомцы: слоты",
+   "en": "Pets: slots"
+  },
+  "menu": {
+   "schemaVersion": 1,
+   "id": "pets",
+   "title": "Питомцы",
+   "command": "pets",
+   "rows": 6,
+   "background": null,
+   "items": [
+    {
+     "id": "item_1",
+     "slots": [
+      4
+     ],
+     "material": "minecraft:paper",
+     "amount": 1,
+     "name": "&f&lКак это работает",
+     "lore": [
+      "&7Основной питомец даёт &f100%&7 бонусов,",
+      "&7питомцы поддержки — &f50%&7.",
+      "&7Все активные питомцы ходят за тобой.",
+      "",
+      "&7Питомцев: &f1&7/&f90",
+      "&7Коллекция: &f1&7/&f68"
+     ],
+     "modelData": 920018,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_2",
+     "slots": [
+      13
+     ],
+     "material": "minecraft:paper",
+     "amount": 1,
+     "name": "&6&lОсновной слот — пусто",
+     "lore": [
+      "&7Нажми, чтобы назначить питомца",
+      "&7из хранилища."
+     ],
+     "modelData": 920016,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_3",
+     "slots": [
+      29,
+      30,
+      32
+     ],
+     "material": "minecraft:paper",
+     "amount": 1,
+     "name": "&a&lПустой слот поддержки",
+     "lore": [
+      "&7Нажми, чтобы назначить питомца",
+      "&7из хранилища."
+     ],
+     "modelData": 920017,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_4",
+     "slots": [
+      33
+     ],
+     "material": "minecraft:paper",
+     "amount": 1,
+     "name": "&8Слот поддержки закрыт",
+     "lore": [
+      "&7Откроется на ранге &6✦✦✦ Легенда &7(150 ч игры)"
+     ],
+     "modelData": 920012,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_5",
+     "slots": [
+      45
+     ],
+     "material": "minecraft:paper",
+     "amount": 1,
+     "name": "&d&lВылупить яйцо",
+     "lore": [
+      "&7Яиц в инвентаре: &f0",
+      "",
+      "&8Яйца выпадают из /daily, рангов,",
+      "&8магазина и редко в режимах."
+     ],
+     "modelData": 920026,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_6",
+     "slots": [
+      48
+     ],
+     "material": "minecraft:chest",
+     "amount": 1,
+     "name": "&6&lХранилище",
+     "lore": [
+      "&7Все твои питомцы.",
+      "",
+      "&e▶ Открыть"
+     ],
+     "modelData": null,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_7",
+     "slots": [
+      49
+     ],
+     "material": "minecraft:nether_star",
+     "amount": 1,
+     "name": "&e&lСуммарные бонусы",
+     "lore": [
+      "&7Бонусы &fвсех&7 активных питомцев",
+      "&7складываются. Больше 100% — гарантированный",
+      "&7доп. дроп + шанс на ещё один.",
+      "",
+      "&8На этом сервере бонусы питомцев выключены.",
+      "",
+      "&dPet Score: &f1 &7→ &d+0% &7ко всем бонусам",
+      "&7Множитель бонусов: &fx1",
+      "&7Множитель опыта: &fx1"
+     ],
+     "modelData": null,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_8",
+     "slots": [
+      50
+     ],
+     "material": "minecraft:book",
+     "amount": 1,
+     "name": "&b&lКоллекция",
+     "lore": [
+      "&7Все 68 видов питомцев.",
+      "",
+      "&e▶ Открыть"
+     ],
+     "modelData": null,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    },
+    {
+     "id": "item_9",
+     "slots": [
+      53
+     ],
+     "material": "minecraft:paper",
+     "amount": 1,
+     "name": "&cЗакрыть",
+     "lore": [],
+     "modelData": 920008,
+     "glow": false,
+     "head": "",
+     "actions": {
+      "left": [],
+      "right": [],
+      "shiftLeft": [],
+      "shiftRight": [],
+      "middle": []
+     }
+    }
+   ]
+  }
+ }
+]

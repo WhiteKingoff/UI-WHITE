@@ -171,6 +171,10 @@ const ru = {
   menu: {
     new: "Новое меню",
     newHint: "Из названия получится имя файла и команда открытия.",
+    template: "Шаблон",
+    templateNone: "Пустое",
+    templateInfo: "Рядов: {{rows}}, предметов: {{count}}",
+    templateHint: "Название можно не вводить. Кнопки шаблонов открывают друг друга по стандартным именам, поэтому при своём названии ссылки придётся поправить. Числа custom model data взяты с реального сервера — замените их на свои.",
     idHint: "Латинские буквы и цифры",
     emptyTitle: "Меню пока нет",
     emptyText: "Создайте первое меню: слоты, предметы и действия по клику.",
@@ -430,6 +434,10 @@ const en: typeof ru = {
   menu: {
     new: "New menu",
     newHint: "The name becomes the file name and the open command.",
+    template: "Template",
+    templateNone: "Empty",
+    templateInfo: "{{rows}} rows, {{count}} items",
+    templateHint: "The name is optional. Template buttons open each other by their standard names, so with a name of your own the links need fixing. Custom model data numbers come from a real server — replace them with yours.",
     idHint: "Latin letters and digits",
     emptyTitle: "No menus yet",
     emptyText: "Create your first menu: slots, items and click actions.",

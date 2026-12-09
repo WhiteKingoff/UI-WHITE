@@ -14,6 +14,7 @@ import { slugify } from "@/lib/targets";
 import { cn } from "@/lib/utils";
 import { restoreMcAssets } from "@/features/assets/mc";
 import { ExportDialog } from "./ExportDialog";
+import templates from "./templates.json";
 import { ItemInspector, MenuSettings } from "./Inspector";
 import { MenuCanvas } from "./MenuCanvas";
 import { clearSlot, itemAt, type Menu, MENUS_DIR, moveSlot, newItem, newMenu, parseMenu, serializeMenu, setRows, toggleSlot, updateItem } from "./model";
@@ -24,6 +25,9 @@ const isMac = navigator.platform.toLowerCase().includes("mac");
 const menuPath = (id: string) => `${MENUS_DIR}/${id}.json`;
 const stem = (file: string) => file.replace(/\.[^.]+$/, "");
 
+/** Starting points taken from real server menus (see scripts/scan-to-templates.mjs). */
+const TEMPLATES = templates as unknown as { key: string; name: { ru: string; en: string }; menu: Menu }[];
+
 function NewMenuDialog({
   open,
   taken,
@@ -33,14 +37,21 @@ function NewMenuDialog({
   open: boolean;
   taken: string[];
   onOpenChange(open: boolean): void;
-  onCreate(id: string, title: string): void;
+  onCreate(id: string, title: string, template: Menu | null): void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [name, setName] = useState("");
+  const [templateKey, setTemplateKey] = useState("");
   useEffect(() => {
-    if (open) setName("");
+    if (open) {
+      setName("");
+      setTemplateKey("");
+    }
   }, [open]);
-  const id = slugify(name, "");
+  const template = TEMPLATES.find((entry) => entry.key === templateKey) ?? null;
+  // A template brings its own id and title, so the name may stay empty; keeping
+  // the id keeps the links between templates working.
+  const id = slugify(name, "") || (template?.menu.id ?? "");
   const exists = taken.includes(id);
   const valid = id.length > 0 && id.length <= 48 && !exists;
   return (
@@ -50,7 +61,7 @@ function NewMenuDialog({
           className="grid gap-4"
           onSubmit={(e) => {
             e.preventDefault();
-            if (valid) onCreate(id, name.trim());
+            if (valid) onCreate(id, name.trim() || (template?.menu.title ?? id), template?.menu ?? null);
           }}
         >
           <DialogHeader>
@@ -59,10 +70,38 @@ function NewMenuDialog({
           </DialogHeader>
           <div className="grid gap-1.5">
             <Label htmlFor="menu-name">{t("newProject.name")}</Label>
-            <Input id="menu-name" autoFocus value={name} maxLength={48} placeholder="Daily rewards" onChange={(e) => setName(e.target.value)} />
+            <Input
+              id="menu-name"
+              autoFocus
+              value={name}
+              maxLength={48}
+              placeholder={template ? template.menu.title : "Daily rewards"}
+              onChange={(e) => setName(e.target.value)}
+            />
             <p className={cn("font-mono text-xs", exists ? "text-destructive" : "text-muted-foreground")}>
               {exists ? t("pixel.nameTaken") : id ? `${MENUS_DIR}/${id}.json · /${id}` : t("menu.idHint")}
             </p>
+          </div>
+          <div className="grid gap-1.5">
+            <Label>{t("menu.template")}</Label>
+            <div className="flex flex-wrap gap-1.5">
+              {[null, ...TEMPLATES].map((entry) => (
+                <button
+                  key={entry?.key ?? ""}
+                  type="button"
+                  aria-pressed={(entry?.key ?? "") === templateKey}
+                  title={entry ? t("menu.templateInfo", { rows: entry.menu.rows, count: entry.menu.items.length }) : undefined}
+                  onClick={() => setTemplateKey(entry?.key ?? "")}
+                  className={cn(
+                    "h-7 rounded-md border px-2.5 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    (entry?.key ?? "") === templateKey ? "border-primary bg-primary/15" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                  )}
+                >
+                  {entry ? (i18n.language.startsWith("ru") ? entry.name.ru : entry.name.en) : t("menu.templateNone")}
+                </button>
+              ))}
+            </div>
+            {template && <p className="text-[11px] leading-snug text-muted-foreground">{t("menu.templateHint")}</p>}
           </div>
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
@@ -234,10 +273,10 @@ export function MenuEditor({ project }: { project: ProjectInfo }) {
     };
   }, [backgroundName, project.path]);
 
-  const create = async (id: string, title: string) => {
+  const create = async (id: string, title: string, template: Menu | null) => {
     try {
       await flush();
-      const created = newMenu(id, title);
+      const created = template ? { ...structuredClone(template), id, title, command: id } : newMenu(id, title);
       await api.writeFile(project.path, menuPath(id), serializeMenu(created));
       adopt(created);
       setNewOpen(false);
@@ -459,7 +498,7 @@ export function MenuEditor({ project }: { project: ProjectInfo }) {
           ))}
       </aside>
 
-      <NewMenuDialog open={newOpen} taken={ids} onOpenChange={setNewOpen} onCreate={(id, title) => void create(id, title)} />
+      <NewMenuDialog open={newOpen} taken={ids} onOpenChange={setNewOpen} onCreate={(id, title, template) => void create(id, title, template)} />
       <ExportDialog
         project={project.path}
         result={exported}
