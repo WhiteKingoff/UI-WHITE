@@ -30,6 +30,14 @@ interface Wasm {
   nx_stroke_cancel(id: number): void;
   nx_fill(id: number, x: number, y: number, rgba: number, contiguous: number): number;
   nx_pick(id: number, x: number, y: number): number;
+  nx_select_rect(id: number, x0: number, y0: number, x1: number, y1: number, mode: number): number;
+  nx_select_lasso(id: number, ptr: number, len: number, mode: number): number;
+  nx_select_wand(id: number, x: number, y: number, contiguous: number, mode: number): number;
+  nx_select_all(id: number): void;
+  nx_select_none(id: number): void;
+  nx_select_clear(id: number): number;
+  nx_selection_revision(id: number): number;
+  nx_selection(id: number): number;
   nx_undo(id: number): number;
   nx_redo(id: number): number;
   nx_layer_add(id: number): number;
@@ -140,7 +148,10 @@ export interface DirtyRect {
 }
 
 /** Engine tool codes (nx_pixel::Tool). */
-export const TOOL_CODE = { pencil: 0, eraser: 1, line: 2, rect: 3, ellipse: 4, move: 5 } as const;
+export const TOOL_CODE = { pencil: 0, eraser: 1, line: 2, rect: 3, ellipse: 4, move: 5, dither: 6 } as const;
+/** How a new shape combines with the selection already there. */
+export const SELECT_MODE = { replace: 0, add: 1, subtract: 2 } as const;
+export type SelectMode = (typeof SELECT_MODE)[keyof typeof SELECT_MODE];
 
 export const FLAG = { round: 1, filled: 2, pixelPerfect: 4, mirrorX: 8, mirrorY: 16 } as const;
 
@@ -206,6 +217,36 @@ export class PixelDoc {
   }
   pick(x: number, y: number): number {
     return w().nx_pick(this.id, x, y) >>> 0;
+  }
+
+  /** Corners are inclusive. */
+  selectRect(x0: number, y0: number, x1: number, y1: number, mode: SelectMode) {
+    check(w().nx_select_rect(this.id, x0, y0, x1, y1, mode));
+  }
+  /** `points` is x, y, x, y, ... in document pixels. */
+  selectLasso(points: number[], mode: SelectMode) {
+    const bytes = new Uint8Array(new Int32Array(points).buffer);
+    check(withBytes(bytes, (p, n) => w().nx_select_lasso(this.id, p, n, mode)));
+  }
+  selectWand(x: number, y: number, contiguous: boolean, mode: SelectMode) {
+    check(w().nx_select_wand(this.id, x, y, contiguous ? 1 : 0, mode));
+  }
+  selectAll() {
+    w().nx_select_all(this.id);
+  }
+  selectNone() {
+    w().nx_select_none(this.id);
+  }
+  /** Erases the selected pixels of the active layer. */
+  clearSelected() {
+    check(w().nx_select_clear(this.id));
+  }
+  get selectionRevision(): number {
+    return w().nx_selection_revision(this.id);
+  }
+  /** One byte per pixel, 1 = selected; `null` when nothing is selected. */
+  selection(): Uint8Array | null {
+    return w().nx_selection(this.id) === 1 ? takeResult() : null;
   }
   undo(): boolean {
     return w().nx_undo(this.id) === 1;

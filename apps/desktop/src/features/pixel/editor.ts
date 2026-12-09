@@ -6,6 +6,7 @@ import { createContext, useContext } from "react";
 import { api } from "@/lib/ipc";
 import { EngineError, type PixelDoc } from "./engine";
 import type { CanvasRenderer } from "./renderer";
+import { maskOutline } from "./SelectionOverlay";
 import { usePixel } from "./store";
 
 const AUTOSAVE_DELAY_MS = 1200;
@@ -13,6 +14,7 @@ const AUTOSAVE_DELAY_MS = 1200;
 export class Editor {
   renderer: CanvasRenderer | null = null;
   private savedRevision: number;
+  private selectionRevision = -1;
   private timer = 0;
   private queue: Promise<void> = Promise.resolve();
   private disposed = false;
@@ -51,6 +53,12 @@ export class Editor {
   private publish() {
     const doc = this.doc.state();
     usePixel.getState().set({ doc, unsaved: doc.revision !== this.savedRevision });
+    const revision = this.doc.selectionRevision;
+    if (revision !== this.selectionRevision) {
+      this.selectionRevision = revision;
+      const mask = this.doc.selection();
+      usePixel.getState().set({ selection: mask ? maskOutline(mask, doc.width, doc.height) : null });
+    }
     return doc;
   }
 

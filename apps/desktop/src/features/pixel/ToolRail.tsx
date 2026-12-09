@@ -1,4 +1,4 @@
-import { Circle, Eraser, Move, PaintBucket, Pencil, Pipette, Slash, Square } from "lucide-react";
+import { Circle, Eraser, Grip, Lasso, Move, PaintBucket, Pencil, Pipette, Slash, Square, SquareDashed, WandSparkles } from "lucide-react";
 import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
 import { IconButton } from "./controls";
@@ -13,17 +13,21 @@ const ICONS: Record<ToolId, React.ReactNode> = {
   ellipse: <Circle />,
   picker: <Pipette />,
   move: <Move />,
+  select: <SquareDashed />,
+  lasso: <Lasso />,
+  wand: <WandSparkles />,
+  dither: <Grip />,
 };
 
-/** Tools by what they do: placing, painting, shapes, sampling. */
-const GROUPS: ToolId[][] = [["move"], ["pencil", "eraser", "fill"], ["line", "rect", "ellipse"], ["picker"]];
+/** Tools by what they do: placing, selecting, painting, shapes, sampling. */
+const GROUPS: ToolId[][] = [["move"], ["select", "lasso", "wand"], ["pencil", "eraser", "fill", "dither"], ["line", "rect", "ellipse"], ["picker"]];
 
 export function ToolRail() {
   const { t } = useTranslation();
   const tool = usePixel((s) => s.tool);
   const set = usePixel((s) => s.set);
   return (
-    <aside className="flex flex-col items-center gap-1.5 border-r py-2" aria-label={t("workspace.tools")}>
+    <aside className="flex flex-col items-center gap-1 overflow-y-auto border-r py-2 [scrollbar-width:none]" aria-label={t("workspace.tools")}>
       {GROUPS.map((group, i) => (
         <Fragment key={group[0]}>
           {i > 0 && <span className="my-0.5 h-px w-5 bg-border" />}

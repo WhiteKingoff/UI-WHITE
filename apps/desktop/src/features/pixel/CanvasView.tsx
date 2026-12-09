@@ -2,14 +2,15 @@ import { useEffect, useRef } from "react";
 import { useResolvedTheme } from "@/app/theme";
 import { alphaOf, pack } from "./color";
 import type { Editor } from "./editor";
-import { FLAG, TOOL_CODE } from "./engine";
+import { FLAG, SELECT_MODE, TOOL_CODE } from "./engine";
 import { CanvasRenderer } from "./renderer";
-import { usePixel } from "./store";
+import { isSelectTool, usePixel } from "./store";
 
 type Drag =
   | { kind: "pan"; x: number; y: number }
   | { kind: "pick"; secondary: boolean }
-  | { kind: "stroke"; sx: number; sy: number; shape: "line" | "box" | null };
+  | { kind: "stroke"; sx: number; sy: number; shape: "line" | "box" | null }
+  | { kind: "select"; lasso: boolean; mode: 0 | 1 | 2; sx: number; sy: number; x: number; y: number; points: number[] };
 
 /** Shift while dragging: lines snap to 45° steps, boxes become squares. */
 function constrain(shape: "line" | "box", sx: number, sy: number, x: number, y: number): [number, number] {
@@ -76,6 +77,9 @@ export function CanvasView({ editor }: { editor: Editor }) {
         drag.current = null;
         editor.doc.strokeCancel();
         editor.changed();
+      } else if (e.code === "Escape" && drag.current?.kind === "select") {
+        drag.current = null;
+        usePixel.getState().set({ selectPreview: null });
       }
     };
     const up = (e: KeyboardEvent) => {
@@ -118,8 +122,16 @@ export function CanvasView({ editor }: { editor: Editor }) {
     const s = usePixel.getState();
     const secondary = e.button === 2;
     const color = secondary ? s.secondary : s.primary;
-    const tool = e.altKey ? "picker" : s.tool;
+    // Alt is "subtract" for selection tools and the eyedropper for the rest.
+    const tool = e.altKey && !isSelectTool(s.tool) ? "picker" : s.tool;
     const [x, y] = at(e);
+
+    if (isSelectTool(tool)) {
+      const mode = e.shiftKey ? SELECT_MODE.add : e.altKey ? SELECT_MODE.subtract : SELECT_MODE.replace;
+      if (tool === "wand") editor.act((doc) => doc.selectWand(x, y, s.contiguous, mode));
+      else drag.current = { kind: "select", lasso: tool === "lasso", mode, sx: x, sy: y, x, y, points: [x, y] };
+      return;
+    }
 
     if (tool === "picker") {
       pick(x, y, secondary);
@@ -162,11 +174,26 @@ export function CanvasView({ editor }: { editor: Editor }) {
     const hover = s.hover;
     if (inside ? !hover || hover[0] !== x || hover[1] !== y : hover !== null) s.set({ hover: inside ? [x, y] : null });
 
-    const brush = s.tool === "pencil" || s.tool === "eraser" || s.tool === "line" || s.tool === "rect" || s.tool === "ellipse";
+    const brush = s.tool === "pencil" || s.tool === "eraser" || s.tool === "dither" || s.tool === "line" || s.tool === "rect" || s.tool === "ellipse";
     renderer.cursor = { x, y, size: brush && !e.altKey ? s.size : 1 };
     renderer.invalidate();
 
     if (d?.kind === "pick") pick(x, y, d.secondary);
+    if (d?.kind === "select" && (d.x !== x || d.y !== y)) {
+      d.x = x;
+      d.y = y;
+      let preview: string;
+      if (d.lasso) {
+        d.points.push(x, y);
+        // Through pixel centres, like the outline the engine will fill.
+        preview = `M${d.points.map((v) => v + 0.5).join(" ")}Z`;
+      } else {
+        const [x0, x1] = [Math.min(d.sx, x), Math.max(d.sx, x) + 1];
+        const [y0, y1] = [Math.min(d.sy, y), Math.max(d.sy, y) + 1];
+        preview = `M${x0} ${y0}H${x1}V${y1}H${x0}Z`;
+      }
+      s.set({ selectPreview: preview });
+    }
     if (d?.kind === "stroke") {
       // Coalesced events keep fast strokes smooth instead of polygonal.
       const events = d.shape ? [e.nativeEvent] : (e.nativeEvent.getCoalescedEvents?.() ?? [e.nativeEvent]);
@@ -185,6 +212,17 @@ export function CanvasView({ editor }: { editor: Editor }) {
     if (d?.kind === "stroke") {
       editor.doc.strokeEnd();
       editor.changed();
+    }
+    if (d?.kind === "select") {
+      usePixel.getState().set({ selectPreview: null });
+      const moved = d.points.length > 2 || d.x !== d.sx || d.y !== d.sy;
+      editor.act((doc) => {
+        // A plain click drops the selection, as in every editor.
+        if (!moved) {
+          if (d.mode === SELECT_MODE.replace) doc.selectNone();
+        } else if (d.lasso) doc.selectLasso(d.points, d.mode);
+        else doc.selectRect(d.sx, d.sy, d.x, d.y, d.mode);
+      });
     }
   };
 

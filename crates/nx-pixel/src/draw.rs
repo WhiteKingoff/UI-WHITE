@@ -15,8 +15,10 @@ pub enum Tool {
     Line = 2,
     Rect = 3,
     Ellipse = 4,
-    /// Shifts the whole layer.
+    /// Shifts the whole layer, or just the selected pixels.
     Move = 5,
+    /// A pencil that paints every other pixel, in a checkerboard.
+    Dither = 6,
 }
 
 impl Tool {
@@ -28,6 +30,7 @@ impl Tool {
             3 => Tool::Rect,
             4 => Tool::Ellipse,
             5 => Tool::Move,
+            6 => Tool::Dither,
             _ => return None,
         })
     }
@@ -79,6 +82,8 @@ struct Painter<'a> {
     h: i32,
     px: &'a mut [u8],
     s: &'a mut Stroke,
+    /// The selection: pixels outside it are left alone.
+    mask: Option<&'a [u8]>,
 }
 
 impl Painter<'_> {
@@ -102,6 +107,9 @@ impl Painter<'_> {
             return;
         }
         let i = (y * self.w + x) as usize;
+        if self.mask.is_some_and(|m| m[i] == 0) || (self.s.opts.tool == Tool::Dither && (x + y) & 1 != 0) {
+            return;
+        }
         let p = i * 4;
         if add {
             if self.s.count[i] == 0 {
@@ -291,7 +299,7 @@ fn same_color(a: &[u8], b: &[u8]) -> bool {
 }
 
 impl Document {
-    fn editable_layer(&self) -> Result<usize, PixelError> {
+    pub(crate) fn editable_layer(&self) -> Result<usize, PixelError> {
         let layer = self.layers.get(self.active).ok_or(PixelError::NoSuchLayer)?;
         if layer.locked {
             return Err(PixelError::LayerLocked);
@@ -308,7 +316,7 @@ impl Document {
         let before_touch = touched_rect(stroke.touched);
         let (w, h) = (self.width as i32, self.height as i32);
         {
-            let mut painter = Painter { w, h, px: &mut self.layers[stroke.layer].pixels, s: &mut stroke };
+            let mut painter = Painter { w, h, px: &mut self.layers[stroke.layer].pixels, s: &mut stroke, mask: self.selection.as_deref() };
             f(&mut painter);
         }
         self.mark_dirty(before_touch.union(touched_rect(stroke.touched)));
@@ -330,7 +338,7 @@ impl Document {
         });
         match opts.tool {
             Tool::Move => {}
-            Tool::Pencil | Tool::Eraser => self.with_painter(|p| p.stamp(x, y, true)),
+            Tool::Pencil | Tool::Eraser | Tool::Dither => self.with_painter(|p| p.stamp(x, y, true)),
             Tool::Line | Tool::Rect | Tool::Ellipse => self.redraw_shape(x, y),
         }
         Ok(())
@@ -342,7 +350,7 @@ impl Document {
             return;
         }
         match stroke.opts.tool {
-            Tool::Pencil | Tool::Eraser => self.freehand_to(x, y),
+            Tool::Pencil | Tool::Eraser | Tool::Dither => self.freehand_to(x, y),
             Tool::Line | Tool::Rect | Tool::Ellipse => self.redraw_shape(x, y),
             Tool::Move => self.shift_layer(x, y),
         }
@@ -413,6 +421,26 @@ impl Document {
         let (w, h) = (self.width as i32, self.height as i32);
         let (dx, dy) = (x - stroke.start.0, y - stroke.start.1);
         let px = &mut self.layers[stroke.layer].pixels;
+        if let Some(mask) = &self.selection {
+            // Lift the selected pixels out and put them down shifted, over what is there.
+            px.copy_from_slice(&stroke.before);
+            for (i, _) in mask.iter().enumerate().filter(|(_, m)| **m == 1) {
+                px[i * 4..i * 4 + 4].fill(0);
+            }
+            for sy in 0..h {
+                for sx in 0..w {
+                    let s = (sy * w + sx) as usize;
+                    let (tx, ty) = (sx + dx, sy + dy);
+                    if mask[s] == 1 && stroke.before[s * 4 + 3] != 0 && tx >= 0 && ty >= 0 && tx < w && ty < h {
+                        let d = (ty * w + tx) as usize;
+                        px[d * 4..d * 4 + 4].copy_from_slice(&stroke.before[s * 4..s * 4 + 4]);
+                    }
+                }
+            }
+            stroke.touched = [0, 0, w - 1, h - 1];
+            self.mark_dirty(Rect::new(0, 0, w, h));
+            return;
+        }
         px.fill(0);
         let src_x0 = (-dx).max(0);
         let src_x1 = (w - dx).min(w);
@@ -431,6 +459,9 @@ impl Document {
     /// Finishes the stroke. Returns true when the layer actually changed.
     pub fn stroke_end(&mut self) -> bool {
         let Some(stroke) = self.stroke.take() else { return false };
+        if stroke.opts.tool == Tool::Move {
+            self.shift_selection(stroke.last.0 - stroke.start.0, stroke.last.1 - stroke.start.1);
+        }
         let rect = touched_rect(stroke.touched).intersect(self.bounds());
         if rect.is_empty() {
             return false;
@@ -465,8 +496,12 @@ impl Document {
         let at = |x: i32, y: i32| ((y * w + x) * 4) as usize;
         let target: [u8; 4] = before[at(x, y)..at(x, y) + 4].try_into().unwrap();
         let px = &mut self.layers[layer].pixels;
+        let mask = self.selection.as_deref();
         let mut t = NO_TOUCH;
         let mut paint = |px: &mut [u8], x: i32, y: i32| {
+            if mask.is_some_and(|m| m[(y * w + x) as usize] == 0) {
+                return;
+            }
             let p = at(x, y);
             let out = over([before[p], before[p + 1], before[p + 2], before[p + 3]], color);
             px[p..p + 4].copy_from_slice(&out);

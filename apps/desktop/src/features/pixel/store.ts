@@ -4,7 +4,9 @@ import { type Color, pack } from "./color";
 import type { DocState } from "./engine";
 import type { Palette } from "./palettes";
 
-export const TOOLS = ["pencil", "eraser", "fill", "line", "rect", "ellipse", "picker", "move"] as const;
+export const TOOLS = ["move", "select", "lasso", "wand", "pencil", "eraser", "fill", "dither", "line", "rect", "ellipse", "picker"] as const;
+/** Tools that change the selection instead of the pixels. */
+export const isSelectTool = (tool: ToolId): tool is "select" | "lasso" | "wand" => tool === "select" || tool === "lasso" || tool === "wand";
 export type ToolId = (typeof TOOLS)[number];
 
 /** Layout-independent key codes, Aseprite-compatible. */
@@ -17,6 +19,10 @@ export const TOOL_KEYS: Record<ToolId, string> = {
   ellipse: "O",
   picker: "I",
   move: "V",
+  select: "M",
+  lasso: "Q",
+  wand: "W",
+  dither: "D",
 };
 
 interface PixelState {
@@ -39,6 +45,10 @@ interface PixelState {
   /** Cursor position in document pixels, or null when outside the canvas. */
   hover: [number, number] | null;
   zoom: number;
+  /** Outline of the selection as an SVG path in document pixels, or null. */
+  selection: string | null;
+  /** Outline of the selection shape being dragged out. */
+  selectPreview: string | null;
   /** True while the open sprite has changes that are not on disk yet. */
   unsaved: boolean;
   projectPalettes: Palette[];
@@ -67,6 +77,8 @@ export const usePixel = create<PixelState>()(
       doc: null,
       hover: null,
       zoom: 1,
+      selection: null,
+      selectPreview: null,
       unsaved: false,
       projectPalettes: [],
 

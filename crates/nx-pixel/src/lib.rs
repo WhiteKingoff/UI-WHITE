@@ -7,9 +7,11 @@
 
 mod draw;
 mod io;
+mod select;
 mod zip;
 
 pub use draw::{StrokeOpts, Tool};
+pub use select::SelectMode;
 pub use io::{decode_png, encode_png};
 pub use zip::ZipWriter;
 
@@ -132,6 +134,9 @@ pub struct Document {
     undo: Vec<Edit>,
     redo: Vec<Edit>,
     stroke: Option<draw::Stroke>,
+    /// One byte per pixel, 1 = selected. Not saved and not undone.
+    selection: Option<Vec<u8>>,
+    selection_rev: u32,
     /// Bumped on every change that affects what gets saved.
     revision: u32,
 }
@@ -192,6 +197,8 @@ impl Document {
             undo: Vec::new(),
             redo: Vec::new(),
             stroke: None,
+            selection: None,
+            selection_rev: 0,
             revision: 0,
         })
     }

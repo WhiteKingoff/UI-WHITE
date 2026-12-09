@@ -8,6 +8,7 @@ import { titleForTexture } from "@/features/menu/title";
 import { api, errorText, type FileEntry, type ProjectInfo } from "@/lib/ipc";
 import { CanvasView } from "./CanvasView";
 import { IconButton } from "./controls";
+import { SelectionOverlay } from "./SelectionOverlay";
 import { toHex } from "./color";
 import { ColorPanel } from "./ColorPanel";
 import { Editor, EditorContext } from "./editor";
@@ -92,6 +93,7 @@ export function PixelEditor({ project, kind }: { project: ProjectInfo; kind: Spr
       const prev = editorRef.current;
       editorRef.current = next;
       setEditor(next);
+      usePixel.getState().set({ selection: null, selectPreview: null });
       if (!next) usePixel.getState().set({ doc: null, unsaved: false, hover: null });
       await Promise.all([prev?.dispose(), next?.save()]);
       await refresh();
@@ -234,6 +236,8 @@ export function PixelEditor({ project, kind }: { project: ProjectInfo; kind: Spr
         if (e.code === "KeyZ") current.act((d) => void (e.shiftKey ? d.redo() : d.undo()));
         else if (e.code === "KeyY") current.act((d) => void d.redo());
         else if (e.code === "KeyS") void current.save();
+        else if (e.code === "KeyA") current.act((d) => d.selectAll());
+        else if (e.code === "KeyD") current.act((d) => d.selectNone());
         else if (e.code === "Digit0") current.renderer?.fit();
         else return;
         e.preventDefault();
@@ -244,6 +248,7 @@ export function PixelEditor({ project, kind }: { project: ProjectInfo; kind: Spr
       const tool = TOOLS.find((id) => e.code === `Key${TOOL_KEYS[id]}`);
       if (tool) s.set({ tool });
       else if (e.code === "KeyX") s.swapColors();
+      else if ((e.code === "Delete" || e.code === "Backspace") && s.selection) current?.act((d) => d.clearSelected());
       else if (e.code === "BracketLeft") s.setSize(s.size - 1);
       else if (e.code === "BracketRight") s.setSize(s.size + 1);
       else if (e.code === "Equal" || e.code === "NumpadAdd") current?.renderer?.zoomStep(1);
@@ -287,6 +292,7 @@ export function PixelEditor({ project, kind }: { project: ProjectInfo; kind: Spr
             <>
               <div className="canvas-backdrop relative min-h-0 flex-1">
                 <CanvasView editor={editor} />
+                <SelectionOverlay editor={editor} />
                 <StatusStrip name={editor.name} />
                 <ZoomStrip editor={editor} />
               </div>

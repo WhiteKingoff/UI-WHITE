@@ -1,11 +1,11 @@
-import { Circle, Clipboard, Download, FlipHorizontal2, FlipVertical2, Grid3x3, Redo2, Square, Undo2 } from "lucide-react";
+import { Circle, Clipboard, Download, FlipHorizontal2, FlipVertical2, Grid3x3, Redo2, Square, SquareDashed, Undo2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { formatHotkey } from "@/app/commands";
 import { cn } from "@/lib/utils";
 import { alphaOf, withAlpha } from "./color";
 import { IconButton, Track } from "./controls";
 import { useEditor } from "./editor";
-import { usePixel } from "./store";
+import { isSelectTool, usePixel } from "./store";
 
 /** A labelled on/off switch. */
 function Switch({ checked, onChange, children }: { checked: boolean; onChange(checked: boolean): void; children: React.ReactNode }) {
@@ -52,8 +52,9 @@ export function OptionsBar({ onExport, onCopyTitle }: { onExport(scale: number):
   const editor = useEditor();
   const s = usePixel();
   const freehand = s.tool === "pencil" || s.tool === "eraser";
+  const selecting = isSelectTool(s.tool);
   const box = s.tool === "rect" || s.tool === "ellipse";
-  const brush = freehand || box || s.tool === "line";
+  const brush = freehand || box || s.tool === "line" || s.tool === "dither";
   const opacity = Math.round((alphaOf(s.primary) / 255) * 100);
 
   return (
@@ -108,7 +109,7 @@ export function OptionsBar({ onExport, onCopyTitle }: { onExport(scale: number):
         <Grid3x3 />
       </IconButton>
 
-      {(freehand || box || s.tool === "fill") && <Divider />}
+      {(freehand || box || selecting || s.tool === "fill") && <Divider />}
       {freehand && (
         <Switch checked={s.pixelPerfect} onChange={(pixelPerfect) => s.set({ pixelPerfect })}>
           {t("pixel.pixelPerfect")}
@@ -119,11 +120,23 @@ export function OptionsBar({ onExport, onCopyTitle }: { onExport(scale: number):
           {t("pixel.filled")}
         </Switch>
       )}
-      {s.tool === "fill" && (
+      {(s.tool === "fill" || s.tool === "wand") && (
         <Switch checked={s.contiguous} onChange={(contiguous) => s.set({ contiguous })}>
           {t("pixel.contiguous")}
         </Switch>
       )}
+      {s.selection && (
+        <button
+          type="button"
+          title={`${t("pixel.deselect")} (${formatHotkey("mod+d")})`}
+          onClick={() => editor.act((d) => d.selectNone())}
+          className="flex h-7 shrink-0 items-center gap-1.5 rounded-md border bg-card px-2 text-xs whitespace-nowrap outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <SquareDashed className="size-3.5" />
+          {t("pixel.deselect")}
+        </button>
+      )}
+      {selecting && <span className="shrink-0 text-[11px] whitespace-nowrap text-muted-foreground/80">{t("pixel.selectHint")}</span>}
 
       </div>
 

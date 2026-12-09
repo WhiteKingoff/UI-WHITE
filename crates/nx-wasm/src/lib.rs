@@ -10,7 +10,7 @@
 //!   call the function, then read `nx_result_ptr()` / `nx_result_len()`.
 //! - Colours are packed as `r | g << 8 | b << 16 | a << 24`.
 
-use nx_pixel::{Document, PixelError, StrokeOpts, Tool};
+use nx_pixel::{Document, PixelError, Rect, SelectMode, StrokeOpts, Tool};
 use std::cell::RefCell;
 
 #[derive(Default)]
@@ -505,5 +505,74 @@ pub extern "C" fn nx_font_list() -> i32 {
         let Some(fonts) = &s.fonts else { return ERR_NO_FONT };
         s.result = serde_json::to_vec(&fonts.list()).unwrap_or_default();
         0
+    })
+}
+
+// ---- selection --------------------------------------------------------------
+
+fn select(id: i32, mode: u32, f: impl FnOnce(&mut Document, SelectMode)) -> i32 {
+    let Some(mode) = u8::try_from(mode).ok().and_then(SelectMode::from_u8) else {
+        return ERR_BAD_ARG;
+    };
+    with_doc(id, ERR_BAD_HANDLE, |doc, _| {
+        f(doc, mode);
+        0
+    })
+}
+
+/// `mode`: 0 replace, 1 add, 2 subtract. Corners are inclusive.
+#[no_mangle]
+pub extern "C" fn nx_select_rect(id: i32, x0: i32, y0: i32, x1: i32, y1: i32, mode: u32) -> i32 {
+    select(id, mode, |doc, mode| doc.select_rect(Rect::from_points(x0, y0, x1, y1), mode))
+}
+
+/// The outline is `len` bytes of little-endian `i32` pairs: x, y, x, y, ...
+///
+/// # Safety
+/// `ptr` must point to `len` readable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn nx_select_lasso(id: i32, ptr: *const u8, len: usize, mode: u32) -> i32 {
+    let bytes = std::slice::from_raw_parts(ptr, len);
+    let num = |b: &[u8]| i32::from_le_bytes([b[0], b[1], b[2], b[3]]);
+    let points: Vec<(i32, i32)> = bytes.chunks_exact(8).map(|c| (num(&c[..4]), num(&c[4..]))).collect();
+    select(id, mode, |doc, mode| doc.select_polygon(&points, mode))
+}
+
+#[no_mangle]
+pub extern "C" fn nx_select_wand(id: i32, x: i32, y: i32, contiguous: u32, mode: u32) -> i32 {
+    select(id, mode, |doc, mode| doc.select_similar(x, y, contiguous != 0, mode))
+}
+
+#[no_mangle]
+pub extern "C" fn nx_select_all(id: i32) {
+    with_doc(id, (), |doc, _| doc.select_all());
+}
+
+#[no_mangle]
+pub extern "C" fn nx_select_none(id: i32) {
+    with_doc(id, (), |doc, _| doc.select_none());
+}
+
+/// Erases the selected pixels of the active layer.
+#[no_mangle]
+pub extern "C" fn nx_select_clear(id: i32) -> i32 {
+    status(id, |doc, _| doc.clear_selected().map(|_| ()))
+}
+
+#[no_mangle]
+pub extern "C" fn nx_selection_revision(id: i32) -> u32 {
+    with_doc(id, 0, |doc, _| doc.selection_revision())
+}
+
+/// Copies the mask (one byte per pixel, 1 = selected) to the result buffer.
+/// Returns 1 when there is a selection, 0 when there is none.
+#[no_mangle]
+pub extern "C" fn nx_selection(id: i32) -> i32 {
+    with_doc(id, 0, |doc, st| match doc.selection() {
+        Some(mask) => {
+            *st.result = mask.to_vec();
+            1
+        }
+        None => 0,
     })
 }
