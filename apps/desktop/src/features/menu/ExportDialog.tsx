@@ -4,25 +4,52 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { DELIVERIES, type Delivery, type ExportResult } from "@/features/pixel/engine";
+import { DELIVERIES, type Delivery, type ExportResult, MENU_PLUGINS, type MenuPlugin } from "@/features/pixel/engine";
 import { showCodes } from "@/features/pixel/SymbolDialog";
 import { api, errorText, isDesktop } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
 
-/** Where exported files land inside the project folder. */
-export const EXPORT_DIR = "export/deluxemenus";
+/** Where exported files land inside the project folder, per menu plugin. */
+export const exportDir = (plugin: MenuPlugin) => `export/${plugin}`;
+
+/** One row of mutually exclusive choices. */
+function Choices<T extends string>({ label, options, value, name, onChange }: { label: string; options: readonly T[]; value: T; name(option: T): string; onChange(option: T): void }) {
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <span className="mr-1 text-xs text-muted-foreground">{label}</span>
+      {options.map((option) => (
+        <button
+          key={option}
+          type="button"
+          aria-pressed={option === value}
+          onClick={() => option !== value && onChange(option)}
+          className={cn(
+            "h-7 rounded-md border px-2.5 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            option === value ? "border-primary bg-primary/15" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+          )}
+        >
+          {name(option)}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export function ExportDialog({
   project,
   result,
   delivery,
   onDelivery,
+  plugin,
+  onPlugin,
   onClose,
 }: {
   project: string;
   result: ExportResult | null;
   delivery: Delivery;
   onDelivery(delivery: Delivery): void;
+  plugin: MenuPlugin;
+  onPlugin(plugin: MenuPlugin): void;
   onClose(): void;
 }) {
   const { t } = useTranslation();
@@ -47,6 +74,7 @@ export function ExportDialog({
   };
 
   const save = async () => {
+    const EXPORT_DIR = exportDir(plugin);
     try {
       const encoder = new TextEncoder();
       for (const f of result.files) await api.writeFile(project, `${EXPORT_DIR}/${f.path}`, encoder.encode(f.content));
@@ -63,26 +91,11 @@ export function ExportDialog({
       <DialogContent className="sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>{t("menu.exportTitle")}</DialogTitle>
-          <DialogDescription>{t("menu.exportHint")}</DialogDescription>
+          <DialogDescription>{t(`menu.exportHints.${plugin}`)}</DialogDescription>
         </DialogHeader>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="mr-1 text-xs text-muted-foreground">{t("menu.delivery")}</span>
-          {DELIVERIES.map((d) => (
-            <button
-              key={d}
-              type="button"
-              aria-pressed={d === delivery}
-              onClick={() => d !== delivery && onDelivery(d)}
-              className={cn(
-                "h-7 rounded-md border px-2.5 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                d === delivery ? "border-primary bg-primary/15" : "text-muted-foreground hover:bg-muted hover:text-foreground",
-              )}
-            >
-              {t(`menu.deliveries.${d}`)}
-            </button>
-          ))}
-        </div>
+        <Choices label={t("menu.menuPlugin")} options={MENU_PLUGINS} value={plugin} name={(p) => t(`menu.menuPlugins.${p}`)} onChange={onPlugin} />
+        <Choices label={t("menu.delivery")} options={DELIVERIES} value={delivery} name={(d) => t(`menu.deliveries.${d}`)} onChange={onDelivery} />
 
         {result.warnings.length > 0 && (
           <ul className="max-h-28 overflow-y-auto rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs">

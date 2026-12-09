@@ -3,6 +3,7 @@
 //! Exporters never touch the disk. They return file paths (relative to the
 //! server folder) with their contents, so the same code runs natively and in WASM.
 
+pub mod commandpanels;
 pub mod deluxemenus;
 mod yaml;
 
@@ -37,6 +38,7 @@ pub struct Export {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Target {
     DeluxeMenus,
+    CommandPanels,
 }
 
 /// Builds the background glyphs, then the menu plugin's files that reference them.
@@ -44,6 +46,7 @@ pub fn export(target: Target, delivery: Delivery, settings: &PackSettings, menus
     let pack = nx_pack::build(delivery, settings, menus, textures, symbols);
     let mut out = match target {
         Target::DeluxeMenus => deluxemenus::export(menus, &pack.titles, &settings.mc_version),
+        Target::CommandPanels => commandpanels::export(menus, &pack.titles),
     };
     // Configs written for the pack plugin are shown next to the menu files.
     for (path, data) in pack.files.iter().filter(|f| pack.configs.contains(&f.0)) {

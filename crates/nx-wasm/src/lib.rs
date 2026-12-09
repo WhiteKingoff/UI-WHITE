@@ -401,7 +401,7 @@ struct ExportOutput<'a> {
 /// Input: `{"project":{name,namespace,mcVersion,codepointStart},"delivery":"vanilla","menus":[…],"textures":[{name,doc}]}`.
 /// Result buffer: `{"files":[{path,content}],"warnings":[…],"titles":{…},"pack_name":"…","pack":bool}`.
 /// Blob buffer: the resource pack zip when `pack` is true.
-/// Targets: 0 = DeluxeMenus.
+/// Targets: 0 = DeluxeMenus, 1 = CommandPanels.
 ///
 /// # Safety
 /// See [`input`].
@@ -412,6 +412,7 @@ pub unsafe extern "C" fn nx_export(target: i32, ptr: *const u8, len: usize) -> i
     };
     let target = match target {
         0 => nx_export::Target::DeluxeMenus,
+        1 => nx_export::Target::CommandPanels,
         _ => return ERR_BAD_ARG,
     };
     STATE.with(|s| {

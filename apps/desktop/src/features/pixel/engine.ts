@@ -382,7 +382,10 @@ export const DELIVERIES = ["vanilla", "craftengine", "nexo", "oraxen", "itemsadd
 export type Delivery = (typeof DELIVERIES)[number];
 
 /** Target codes of `nx_export`. */
-export const EXPORT_TARGET = { deluxemenus: 0 } as const;
+export const EXPORT_TARGET = { deluxemenus: 0, commandpanels: 1 } as const;
+/** Menu plugins the exporter writes for, in the order they are offered. */
+export const MENU_PLUGINS = ["deluxemenus", "commandpanels"] as const;
+export type MenuPlugin = (typeof MENU_PLUGINS)[number];
 
 /**
  * Runs a plugin exporter over menus in the neutral model (crates/nx-ir) and builds

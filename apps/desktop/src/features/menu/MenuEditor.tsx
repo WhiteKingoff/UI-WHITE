@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { IconButton, PanelTitle } from "@/features/pixel/controls";
-import { DELIVERIES, type Delivery, EngineError, EXPORT_TARGET, type ExportResult, exportMenus, loadEngine, spriteToPng } from "@/features/pixel/engine";
+import { DELIVERIES, type Delivery, EngineError, EXPORT_TARGET, type ExportResult, exportMenus, loadEngine, MENU_PLUGINS, type MenuPlugin, spriteToPng } from "@/features/pixel/engine";
 import { api, errorText, type ProjectInfo } from "@/lib/ipc";
 import { slugify } from "@/lib/targets";
 import { cn } from "@/lib/utils";
@@ -142,6 +142,8 @@ export function MenuEditor({ project, view = "design" }: { project: ProjectInfo;
   }, []);
   // Start from the pack plugin chosen for the project, if any.
   const [delivery, setDelivery] = useState<Delivery>(() => DELIVERIES.find((d) => project.manifest.targets.includes(d)) ?? "vanilla");
+  // Likewise the menu plugin: the first one the project targets.
+  const [plugin, setPlugin] = useState<MenuPlugin>(() => MENU_PLUGINS.find((p) => project.manifest.targets.includes(p)) ?? "deluxemenus");
 
   // What is on screen vs. what is on disk; a ref so saving never races with typing.
   const live = useRef<{ menu: Menu | null; written: Menu | null; timer: number }>({ menu: null, written: null, timer: 0 });
@@ -310,7 +312,7 @@ export function MenuEditor({ project, view = "design" }: { project: ProjectInfo;
     }
   };
 
-  const runExport = async (how: Delivery = delivery) => {
+  const runExport = async (how: Delivery = delivery, to: MenuPlugin = plugin) => {
     try {
       await flush();
       await loadEngine();
@@ -328,7 +330,7 @@ export function MenuEditor({ project, view = "design" }: { project: ProjectInfo;
       const { name, namespace, mcVersion, codepointStart } = project.manifest;
       setExported(
         exportMenus(
-          EXPORT_TARGET.deluxemenus,
+          EXPORT_TARGET[to],
           how,
           { name, namespace, mcVersion, codepointStart },
           menus,
@@ -550,6 +552,11 @@ export function MenuEditor({ project, view = "design" }: { project: ProjectInfo;
         onDelivery={(next) => {
           setDelivery(next);
           void runExport(next);
+        }}
+        plugin={plugin}
+        onPlugin={(next) => {
+          setPlugin(next);
+          void runExport(delivery, next);
         }}
         onClose={() => setExported(null)}
       />
