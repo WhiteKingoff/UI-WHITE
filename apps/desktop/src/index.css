@@ -155,3 +155,10 @@
 .pixelated {
   image-rendering: pixelated;
 }
+
+/* Checkerboard behind anything that can be transparent (swatches, alpha slider). */
+.checker {
+  background-color: #fff;
+  background-image: conic-gradient(#c9ced6 25%, transparent 0 50%, #c9ced6 0 75%, transparent 0);
+  background-size: 8px 8px;
+}

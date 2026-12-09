@@ -8,8 +8,10 @@
 //!   menus/ sprites/ huds/ palettes/ assets/ export/
 //! ```
 
+mod files;
 mod recent;
 
+pub use files::{delete_file, list_files, read_file, resolve, write_file, FileEntry};
 pub use recent::{load_recent, remove_recent, touch_recent, RecentEntry, RECENT_LIMIT};
 
 use serde::{Deserialize, Serialize};
@@ -37,6 +39,8 @@ pub enum ProjectError {
     InvalidCodepoint(u32),
     #[error("folder already exists and is not empty: {0}")]
     FolderNotEmpty(PathBuf),
+    #[error("invalid file path `{0}`")]
+    BadPath(String),
     #[error("no project found in {0}")]
     NotAProject(PathBuf),
     #[error("project was saved by a newer version of the app (schema {found}, supported {supported})")]

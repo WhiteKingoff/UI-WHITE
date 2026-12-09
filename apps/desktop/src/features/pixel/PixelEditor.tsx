@@ -1,0 +1,289 @@
+import { ImageUp, Plus } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { api, errorText, type FileEntry, type ProjectInfo } from "@/lib/ipc";
+import { CanvasView } from "./CanvasView";
+import { toHex } from "./color";
+import { ColorPanel } from "./ColorPanel";
+import { Editor, EditorContext } from "./editor";
+import { EngineError, loadEngine, PixelDoc } from "./engine";
+import { LayersPanel } from "./LayersPanel";
+import { OptionsBar } from "./OptionsBar";
+import { PalettePanel } from "./PalettePanel";
+import { type Palette, PALETTES_FILE, parsePalettesFile, serializePalettes } from "./palettes";
+import { isValidSpriteName, NewSpriteDialog, type SpriteKind, SpriteList, spriteName } from "./SpriteList";
+import { TOOL_KEYS, TOOLS, usePixel } from "./store";
+import { ToolRail } from "./ToolRail";
+
+const isMac = navigator.platform.toLowerCase().includes("mac");
+
+function StatusStrip({ name }: { name: string }) {
+  const { t } = useTranslation();
+  const doc = usePixel((s) => s.doc);
+  const hover = usePixel((s) => s.hover);
+  const unsaved = usePixel((s) => s.unsaved);
+  if (!doc) return null;
+  return (
+    <div className="pointer-events-none absolute bottom-2 left-2 flex items-center gap-3 rounded-md border bg-card/90 px-2 py-1 font-mono text-[11px] text-muted-foreground backdrop-blur">
+      <span className="max-w-40 truncate text-foreground">{name}</span>
+      <span>
+        {doc.width}×{doc.height}
+      </span>
+      <span className="w-16">{hover ? `${hover[0]}, ${hover[1]}` : "—"}</span>
+      <span>{unsaved ? t("pixel.unsaved") : t("pixel.saved")}</span>
+    </div>
+  );
+}
+
+export function PixelEditor({ project, kind }: { project: ProjectInfo; kind: SpriteKind }) {
+  const { t } = useTranslation();
+  const dir = `sprites/${kind}`;
+  const [files, setFiles] = useState<FileEntry[]>([]);
+  const [editor, setEditor] = useState<Editor | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [newOpen, setNewOpen] = useState(false);
+  const editorRef = useRef<Editor | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const importAs = useRef<"sprite" | "layer">("sprite");
+
+  const report = useCallback(
+    (key: string | null, text?: string) => toast.error(key ? t(`pixel.errors.${key}`) : (text ?? "")),
+    [t],
+  );
+  const fail = useCallback(
+    (e: unknown) => (e instanceof EngineError ? report(e.key) : report(null, errorText(e))),
+    [report],
+  );
+
+  const refresh = useCallback(async () => {
+    const list = (await api.listFiles(project.path, dir)).filter((f) => f.name.toLowerCase().endsWith(".nxs"));
+    setFiles(list);
+    return list;
+  }, [project.path, dir]);
+
+  /** Swaps the open sprite: the previous one is saved and released. */
+  const replace = useCallback(
+    async (next: Editor | null) => {
+      const prev = editorRef.current;
+      editorRef.current = next;
+      setEditor(next);
+      if (!next) usePixel.getState().set({ doc: null, unsaved: false, hover: null });
+      await Promise.all([prev?.dispose(), next?.save()]);
+      await refresh();
+    },
+    [refresh],
+  );
+
+  const open = useCallback(
+    async (name: string) => {
+      if (editorRef.current?.name === name) return;
+      try {
+        const doc = PixelDoc.load(await api.readFile(project.path, `${dir}/${name}.nxs`));
+        await replace(new Editor(project.path, dir, name, doc, report, false));
+      } catch (e) {
+        fail(e);
+      }
+    },
+    [project.path, dir, replace, report, fail],
+  );
+
+  // Load the engine, the sprite list and project palettes; open the latest sprite.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        await loadEngine();
+        const palettes = await api.readFile(project.path, PALETTES_FILE).then(parsePalettesFile, () => []);
+        const list = await refresh();
+        if (cancelled) return;
+        usePixel.getState().set({ projectPalettes: palettes });
+        if (list.length > 0) await open(spriteName(list[0].name));
+      } catch (e) {
+        if (!cancelled) fail(e);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+      const current = editorRef.current;
+      editorRef.current = null;
+      usePixel.getState().set({ doc: null, unsaved: false, hover: null });
+      void current?.dispose();
+    };
+    // Runs once per mount; the parent remounts this component per project and kind.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const taken = files.map((f) => spriteName(f.name));
+
+  const create = async (name: string, width: number, height: number) => {
+    try {
+      await replace(new Editor(project.path, dir, name, PixelDoc.create(width, height), report, true));
+      setNewOpen(false);
+    } catch (e) {
+      fail(e);
+    }
+  };
+
+  const pickPng = (as: "sprite" | "layer") => {
+    importAs.current = as;
+    fileInput.current?.click();
+  };
+
+  const importPng = async (file: File) => {
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const base = file.name.replace(/\.png$/i, "").replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_").replace(/\.+$/, "").slice(0, 50);
+      const current = editorRef.current;
+      if (importAs.current === "layer" && current) {
+        current.act((doc) => doc.importPngLayer(base, bytes));
+        return;
+      }
+      let name = isValidSpriteName(base) ? base.trim() : t(`pixel.defaultName.${kind}`);
+      for (let n = 2; taken.some((x) => x.toLowerCase() === name.toLowerCase()); n++) name = `${base} ${n}`;
+      await replace(new Editor(project.path, dir, name, PixelDoc.fromPng(bytes), report, true));
+    } catch (e) {
+      fail(e);
+    }
+  };
+
+  const remove = async (name: string) => {
+    try {
+      if (editorRef.current?.name === name) await replace(null);
+      await api.deleteFile(project.path, `${dir}/${name}.nxs`);
+      const list = await refresh();
+      if (!editorRef.current && list.length > 0) await open(spriteName(list[0].name));
+    } catch (e) {
+      fail(e);
+    }
+  };
+
+  const exportPng = async (scale: number) => {
+    const current = editorRef.current;
+    if (!current) return;
+    try {
+      const file = `${current.name}${scale > 1 ? `@${scale}x` : ""}.png`;
+      const saved = await api.exportFile(file, current.doc.exportPng(scale));
+      if (saved) toast.success(t("pixel.exported", { path: saved }));
+    } catch (e) {
+      fail(e);
+    }
+  };
+
+  const savePalettes = (palettes: Palette[]) =>
+    void api.writeFile(project.path, PALETTES_FILE, serializePalettes(palettes, toHex)).catch(fail);
+
+  // Editor hotkeys. `code` keeps them working on any keyboard layout.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target;
+      if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+      const mod = isMac ? e.metaKey : e.ctrlKey;
+      const current = editorRef.current;
+      const s = usePixel.getState();
+
+      if (mod) {
+        if (!current) return;
+        if (e.code === "KeyZ") current.act((d) => void (e.shiftKey ? d.redo() : d.undo()));
+        else if (e.code === "KeyY") current.act((d) => void d.redo());
+        else if (e.code === "KeyS") void current.save();
+        else if (e.code === "Digit0") current.renderer?.fit();
+        else return;
+        e.preventDefault();
+        return;
+      }
+      if (e.altKey) return;
+
+      const tool = TOOLS.find((id) => e.code === `Key${TOOL_KEYS[id]}`);
+      if (tool) s.set({ tool });
+      else if (e.code === "KeyX") s.swapColors();
+      else if (e.code === "BracketLeft") s.setSize(s.size - 1);
+      else if (e.code === "BracketRight") s.setSize(s.size + 1);
+      else if (e.code === "Equal" || e.code === "NumpadAdd") current?.renderer?.zoomStep(1);
+      else if (e.code === "Minus" || e.code === "NumpadSubtract") current?.renderer?.zoomStep(-1);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  return (
+    <EditorContext value={editor}>
+      <div className="grid h-full min-h-0 grid-cols-[2.75rem_11rem_minmax(0,1fr)_17rem]">
+        <ToolRail />
+        <SpriteList
+          kind={kind}
+          files={files}
+          current={editor?.name ?? null}
+          onOpen={(name) => void open(name)}
+          onNew={() => setNewOpen(true)}
+          onImport={() => pickPng("sprite")}
+          onDelete={(name) => void remove(name)}
+        />
+
+        <main
+          className="flex min-h-0 min-w-0 flex-col"
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault();
+            const file = [...e.dataTransfer.files].find((f) => /\.png$/i.test(f.name));
+            if (file) {
+              importAs.current = "sprite";
+              void importPng(file);
+            }
+          }}
+        >
+          {editor ? (
+            <>
+              <OptionsBar onExport={(scale) => void exportPng(scale)} />
+              <div className="canvas-backdrop relative min-h-0 flex-1">
+                <CanvasView editor={editor} />
+                <StatusStrip name={editor.name} />
+              </div>
+            </>
+          ) : (
+            <div className="canvas-backdrop grid flex-1 place-items-center">
+              {!loading && (
+                <div className="max-w-sm rounded-xl border bg-card/90 p-6 text-center shadow-sm backdrop-blur">
+                  <p className="font-medium">{t(`pixel.emptyTitle.${kind}`)}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">{t("pixel.emptyText")}</p>
+                  <div className="mt-4 flex justify-center gap-2">
+                    <Button onClick={() => setNewOpen(true)}>
+                      <Plus data-icon="inline-start" />
+                      {t("pixel.newSprite")}
+                    </Button>
+                    <Button variant="outline" onClick={() => pickPng("sprite")}>
+                      <ImageUp data-icon="inline-start" />
+                      {t("pixel.importPng")}
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </main>
+
+        <aside className="flex min-h-0 flex-col overflow-y-auto border-l">
+          <ColorPanel />
+          <PalettePanel onChange={savePalettes} />
+          {editor && <LayersPanel onImportLayer={() => pickPng("layer")} />}
+        </aside>
+      </div>
+
+      <NewSpriteDialog kind={kind} open={newOpen} taken={taken} onOpenChange={setNewOpen} onCreate={(n, w, h) => void create(n, w, h)} />
+      <input
+        ref={fileInput}
+        type="file"
+        accept="image/png"
+        hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (file) void importPng(file);
+        }}
+      />
+    </EditorContext>
+  );
+}

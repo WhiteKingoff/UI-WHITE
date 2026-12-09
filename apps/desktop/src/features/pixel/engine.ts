@@ -1,0 +1,252 @@
+/**
+ * Typed wrapper over the nx-wasm C ABI (see crates/nx-wasm/src/lib.rs).
+ * Pixels never cross a serialisation boundary: the renderer reads them straight
+ * from WebAssembly memory.
+ */
+import wasmUrl from "@/wasm/nx_wasm.wasm?url";
+
+interface Wasm {
+  memory: WebAssembly.Memory;
+  nx_alloc(len: number): number;
+  nx_free(ptr: number, len: number): void;
+  nx_result_ptr(): number;
+  nx_result_len(): number;
+  nx_doc_new(w: number, h: number): number;
+  nx_doc_from_png(ptr: number, len: number): number;
+  nx_doc_load(ptr: number, len: number): number;
+  nx_doc_free(id: number): void;
+  nx_doc_save(id: number): number;
+  nx_doc_export_png(id: number, scale: number): number;
+  nx_doc_state(id: number): number;
+  nx_doc_revision(id: number): number;
+  nx_doc_composite_ptr(id: number): number;
+  nx_doc_flush(id: number): number;
+  nx_dirty(index: number): number;
+  nx_stroke_begin(id: number, tool: number, rgba: number, size: number, flags: number, x: number, y: number): number;
+  nx_stroke_move(id: number, x: number, y: number): void;
+  nx_stroke_end(id: number): number;
+  nx_stroke_cancel(id: number): void;
+  nx_fill(id: number, x: number, y: number, rgba: number, contiguous: number): number;
+  nx_pick(id: number, x: number, y: number): number;
+  nx_undo(id: number): number;
+  nx_redo(id: number): number;
+  nx_layer_add(id: number): number;
+  nx_layer_duplicate(id: number, index: number): number;
+  nx_layer_remove(id: number, index: number): number;
+  nx_layer_move(id: number, from: number, to: number): number;
+  nx_layer_merge_down(id: number, index: number): number;
+  nx_layer_set_active(id: number, index: number): number;
+  nx_layer_set_visible(id: number, index: number, v: number): number;
+  nx_layer_set_locked(id: number, index: number, v: number): number;
+  nx_layer_set_opacity(id: number, index: number, v: number): number;
+  nx_layer_set_name(id: number, index: number, ptr: number, len: number): number;
+  nx_layer_import_png(id: number, namePtr: number, nameLen: number, ptr: number, len: number): number;
+}
+
+let wasm: Wasm | null = null;
+let loading: Promise<void> | null = null;
+
+/** Loads the engine once; safe to call from several places. */
+export function loadEngine(): Promise<void> {
+  loading ??= WebAssembly.instantiateStreaming(fetch(wasmUrl), {}).then((result) => {
+    wasm = result.instance.exports as unknown as Wasm;
+  });
+  return loading;
+}
+
+function w(): Wasm {
+  if (!wasm) throw new Error("pixel engine is not loaded yet");
+  return wasm;
+}
+
+const ERROR_KEYS: Record<number, string> = {
+  1: "badSize",
+  2: "noSuchLayer",
+  3: "layerLocked",
+  4: "layerHidden",
+  5: "lastLayer",
+  6: "tooManyLayers",
+  7: "nothingBelow",
+  8: "png",
+  9: "format",
+};
+
+/** `key` maps to an i18n message under `pixel.errors`. */
+export class EngineError extends Error {
+  constructor(readonly key: string) {
+    super(`pixel engine: ${key}`);
+  }
+}
+
+function check(status: number) {
+  if (status !== 0) throw new EngineError(ERROR_KEYS[status] ?? "unknown");
+}
+
+function withBytes<T>(bytes: Uint8Array, f: (ptr: number, len: number) => T): T {
+  const ptr = w().nx_alloc(bytes.length);
+  new Uint8Array(w().memory.buffer, ptr, bytes.length).set(bytes);
+  try {
+    return f(ptr, bytes.length);
+  } finally {
+    w().nx_free(ptr, bytes.length);
+  }
+}
+
+/** Copy of the shared result buffer (the buffer itself is reused by the next call). */
+function takeResult(): Uint8Array {
+  return new Uint8Array(w().memory.buffer, w().nx_result_ptr(), w().nx_result_len()).slice();
+}
+
+function handle(id: number): PixelDoc {
+  if (id < 0) throw new EngineError(ERROR_KEYS[-id] ?? "unknown");
+  return new PixelDoc(id);
+}
+
+export interface LayerState {
+  id: number;
+  name: string;
+  visible: boolean;
+  locked: boolean;
+  opacity: number;
+}
+
+export interface DocState {
+  width: number;
+  height: number;
+  active: number;
+  revision: number;
+  canUndo: boolean;
+  canRedo: boolean;
+  /** Bottom to top. */
+  layers: LayerState[];
+}
+
+export interface DirtyRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** Engine tool codes (nx_pixel::Tool). */
+export const TOOL_CODE = { pencil: 0, eraser: 1, line: 2, rect: 3, ellipse: 4, move: 5 } as const;
+
+export const FLAG = { round: 1, filled: 2, pixelPerfect: 4, mirrorX: 8, mirrorY: 16 } as const;
+
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+export class PixelDoc {
+  constructor(readonly id: number) {}
+
+  static create(width: number, height: number): PixelDoc {
+    return handle(w().nx_doc_new(width, height));
+  }
+  static fromPng(png: Uint8Array): PixelDoc {
+    return handle(withBytes(png, (p, n) => w().nx_doc_from_png(p, n)));
+  }
+  static load(nxs: Uint8Array): PixelDoc {
+    return handle(withBytes(nxs, (p, n) => w().nx_doc_load(p, n)));
+  }
+
+  free() {
+    w().nx_doc_free(this.id);
+  }
+
+  state(): DocState {
+    check(w().nx_doc_state(this.id));
+    return JSON.parse(decoder.decode(takeResult())) as DocState;
+  }
+
+  get revision(): number {
+    return w().nx_doc_revision(this.id);
+  }
+
+  /** Recomposites changed pixels; returns the changed area or null. */
+  flush(): DirtyRect | null {
+    if (!w().nx_doc_flush(this.id)) return null;
+    const d = w().nx_dirty;
+    return { x: d(0), y: d(1), w: d(2), h: d(3) };
+  }
+
+  /**
+   * Live view of the flattened image. Only valid until the next engine call that
+   * allocates, so use it immediately (e.g. for a texture upload) and do not keep it.
+   */
+  pixels(width: number, height: number): Uint8Array {
+    return new Uint8Array(w().memory.buffer, w().nx_doc_composite_ptr(this.id), width * height * 4);
+  }
+
+  strokeBegin(tool: number, color: number, size: number, flags: number, x: number, y: number) {
+    check(w().nx_stroke_begin(this.id, tool, color, size, flags, x, y));
+  }
+  strokeMove(x: number, y: number) {
+    w().nx_stroke_move(this.id, x, y);
+  }
+  strokeEnd(): boolean {
+    return w().nx_stroke_end(this.id) === 1;
+  }
+  strokeCancel() {
+    w().nx_stroke_cancel(this.id);
+  }
+
+  fill(x: number, y: number, color: number, contiguous: boolean) {
+    check(w().nx_fill(this.id, x, y, color, contiguous ? 1 : 0));
+  }
+  pick(x: number, y: number): number {
+    return w().nx_pick(this.id, x, y) >>> 0;
+  }
+  undo(): boolean {
+    return w().nx_undo(this.id) === 1;
+  }
+  redo(): boolean {
+    return w().nx_redo(this.id) === 1;
+  }
+
+  addLayer() {
+    check(w().nx_layer_add(this.id));
+  }
+  duplicateLayer(index: number) {
+    check(w().nx_layer_duplicate(this.id, index));
+  }
+  removeLayer(index: number) {
+    check(w().nx_layer_remove(this.id, index));
+  }
+  moveLayer(from: number, to: number) {
+    check(w().nx_layer_move(this.id, from, to));
+  }
+  mergeDown(index: number) {
+    check(w().nx_layer_merge_down(this.id, index));
+  }
+  setActive(index: number) {
+    check(w().nx_layer_set_active(this.id, index));
+  }
+  setLayerVisible(index: number, visible: boolean) {
+    check(w().nx_layer_set_visible(this.id, index, visible ? 1 : 0));
+  }
+  setLayerLocked(index: number, locked: boolean) {
+    check(w().nx_layer_set_locked(this.id, index, locked ? 1 : 0));
+  }
+  setLayerOpacity(index: number, opacity: number) {
+    check(w().nx_layer_set_opacity(this.id, index, opacity));
+  }
+  setLayerName(index: number, name: string) {
+    check(withBytes(encoder.encode(name), (p, n) => w().nx_layer_set_name(this.id, index, p, n)));
+  }
+  importPngLayer(name: string, png: Uint8Array) {
+    check(
+      withBytes(encoder.encode(name), (np, nn) =>
+        withBytes(png, (p, n) => w().nx_layer_import_png(this.id, np, nn, p, n)),
+      ),
+    );
+  }
+
+  save(): Uint8Array {
+    check(w().nx_doc_save(this.id));
+    return takeResult();
+  }
+  exportPng(scale: number): Uint8Array {
+    check(w().nx_doc_export_png(this.id, scale));
+    return takeResult();
+  }
+}

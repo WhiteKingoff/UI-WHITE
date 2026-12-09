@@ -1946,6 +1946,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "nx-pixel"
+version = "0.1.0"
+dependencies = [
+ "crc32fast",
+ "png",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "nx-project"
 version = "0.1.0"
 dependencies = [
@@ -1953,6 +1964,13 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "nx-wasm"
+version = "0.1.0"
+dependencies = [
+ "nx-pixel",
 ]
 
 [[package]]

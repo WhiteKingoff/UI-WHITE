@@ -37,7 +37,20 @@ export interface RecentEntry {
   openedAt: number;
 }
 
+export interface FileEntry {
+  name: string;
+  size: number;
+  modifiedAt: number;
+}
+
 export interface Api {
+  /** Files directly inside a project-relative folder, newest first. */
+  listFiles(project: string, dir: string): Promise<FileEntry[]>;
+  readFile(project: string, path: string): Promise<Uint8Array>;
+  writeFile(project: string, path: string, bytes: Uint8Array): Promise<void>;
+  deleteFile(project: string, path: string): Promise<void>;
+  /** "Save as": resolves to where the file went, or null when cancelled. */
+  exportFile(suggestedName: string, bytes: Uint8Array): Promise<string | null>;
   defaultProjectsDir(): Promise<string>;
   createProject(parentDir: string, project: NewProject): Promise<ProjectInfo>;
   openProject(path: string): Promise<ProjectInfo>;
@@ -55,6 +68,14 @@ const desktopApi: Api = {
   openProject: (path) => invoke("open_project", { path }),
   listRecent: () => invoke("list_recent"),
   removeRecent: (path) => invoke("remove_recent", { path }),
+  listFiles: (project, dir) => invoke("list_files", { project, dir }),
+  async readFile(project, path) {
+    const data = await invoke<number[] | ArrayBuffer>("read_file", { project, path });
+    return data instanceof ArrayBuffer ? new Uint8Array(data) : Uint8Array.from(data);
+  },
+  writeFile: (project, path, bytes) => invoke("write_file", { project, path, bytes: Array.from(bytes) }),
+  deleteFile: (project, path) => invoke("delete_file", { project, path }),
+  exportFile: (suggestedName, bytes) => invoke("export_file", { suggestedName, bytes: Array.from(bytes) }),
   async pickFolder(title, defaultPath) {
     const { open } = await import("@tauri-apps/plugin-dialog");
     const picked = await open({ directory: true, multiple: false, title, defaultPath });
@@ -64,6 +85,8 @@ const desktopApi: Api = {
 
 function createBrowserApi(): Api {
   const projects = new Map<string, ProjectManifest>();
+  const files = new Map<string, { bytes: Uint8Array; modifiedAt: number }>();
+  const key = (project: string, path: string) => project + "|" + path;
   let recent: RecentEntry[] = [];
   const now = () => Math.floor(Date.now() / 1000);
   const remember = (info: ProjectInfo) => {
@@ -108,6 +131,33 @@ function createBrowserApi(): Api {
       return recent;
     },
     pickFolder: async () => null,
+    async listFiles(project, dir) {
+      const prefix = key(project, dir) + "/";
+      return [...files]
+        .filter(([k]) => k.startsWith(prefix) && !k.slice(prefix.length).includes("/"))
+        .map(([k, f]) => ({ name: k.slice(prefix.length), size: f.bytes.length, modifiedAt: f.modifiedAt }))
+        .sort((a, b) => b.modifiedAt - a.modifiedAt || a.name.localeCompare(b.name));
+    },
+    async readFile(project, path) {
+      const file = files.get(key(project, path));
+      if (!file) throw "file not found: " + path;
+      return file.bytes.slice();
+    },
+    async writeFile(project, path, bytes) {
+      files.set(key(project, path), { bytes: bytes.slice(), modifiedAt: Date.now() / 1000 });
+    },
+    async deleteFile(project, path) {
+      files.delete(key(project, path));
+    },
+    async exportFile(suggestedName, bytes) {
+      const url = URL.createObjectURL(new Blob([bytes.slice()]));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = suggestedName;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      return suggestedName;
+    },
   };
 }
 

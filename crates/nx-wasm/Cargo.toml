@@ -1,0 +1,12 @@
+[package]
+name = "nx-wasm"
+description = "WebAssembly C-ABI wrapper around nx-pixel (no wasm-bindgen: plain exports + shared memory)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+nx-pixel = { path = "../nx-pixel" }

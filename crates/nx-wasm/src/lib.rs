@@ -1,0 +1,344 @@
+//! Plain C-ABI exports over `nx-pixel`.
+//!
+//! No wasm-bindgen: the UI reads pixels straight out of linear memory, so a thin
+//! numeric ABI is both the fastest option and needs no extra build tooling.
+//!
+//! Conventions
+//! - Documents are addressed by a small integer handle.
+//! - Functions that can fail return `0` on success or an error code (see `code`).
+//! - Variable-length output (JSON, file bytes) goes to a shared result buffer:
+//!   call the function, then read `nx_result_ptr()` / `nx_result_len()`.
+//! - Colours are packed as `r | g << 8 | b << 16 | a << 24`.
+
+use nx_pixel::{Document, PixelError, StrokeOpts, Tool};
+use std::cell::RefCell;
+
+#[derive(Default)]
+struct State {
+    docs: Vec<Option<Document>>,
+    result: Vec<u8>,
+    dirty: [i32; 4],
+}
+
+thread_local! {
+    static STATE: RefCell<State> = RefCell::new(State::default());
+}
+
+const ERR_BAD_HANDLE: i32 = 100;
+const ERR_BAD_ARG: i32 = 101;
+
+fn code(e: &PixelError) -> i32 {
+    match e {
+        PixelError::BadSize => 1,
+        PixelError::NoSuchLayer => 2,
+        PixelError::LayerLocked => 3,
+        PixelError::LayerHidden => 4,
+        PixelError::LastLayer => 5,
+        PixelError::TooManyLayers => 6,
+        PixelError::NothingBelow => 7,
+        PixelError::Png(_) => 8,
+        PixelError::Format(_) => 9,
+    }
+}
+
+fn with_doc<T>(id: i32, default: T, f: impl FnOnce(&mut Document, &mut State2) -> T) -> T {
+    STATE.with(|s| {
+        let s = &mut *s.borrow_mut();
+        let State { docs, result, dirty } = s;
+        match docs.get_mut(id as usize).and_then(|d| d.as_mut()) {
+            Some(doc) if id >= 0 => f(doc, &mut State2 { result, dirty }),
+            _ => default,
+        }
+    })
+}
+
+/// The parts of the state a document operation may write to.
+struct State2<'a> {
+    result: &'a mut Vec<u8>,
+    dirty: &'a mut [i32; 4],
+}
+
+fn status(id: i32, f: impl FnOnce(&mut Document, &mut State2) -> Result<(), PixelError>) -> i32 {
+    with_doc(id, ERR_BAD_HANDLE, |doc, st| match f(doc, st) {
+        Ok(()) => 0,
+        Err(e) => code(&e),
+    })
+}
+
+fn store(doc: Result<Document, PixelError>) -> i32 {
+    match doc {
+        Ok(doc) => STATE.with(|s| {
+            let docs = &mut s.borrow_mut().docs;
+            let slot = docs.iter().position(|d| d.is_none()).unwrap_or_else(|| {
+                docs.push(None);
+                docs.len() - 1
+            });
+            docs[slot] = Some(doc);
+            slot as i32
+        }),
+        Err(e) => -code(&e),
+    }
+}
+
+/// # Safety
+/// `ptr..ptr+len` must be a live allocation from `nx_alloc`.
+unsafe fn input<'a>(ptr: *const u8, len: usize) -> &'a [u8] {
+    if ptr.is_null() || len == 0 {
+        &[]
+    } else {
+        std::slice::from_raw_parts(ptr, len)
+    }
+}
+
+fn unpack(rgba: u32) -> [u8; 4] {
+    rgba.to_le_bytes()
+}
+
+// ---- memory ---------------------------------------------------------------
+
+#[no_mangle]
+pub extern "C" fn nx_alloc(len: usize) -> *mut u8 {
+    let mut buf = Vec::<u8>::with_capacity(len.max(1));
+    let ptr = buf.as_mut_ptr();
+    std::mem::forget(buf);
+    ptr
+}
+
+/// # Safety
+/// `ptr` must come from `nx_alloc(len)` with the same `len`, and not be freed twice.
+#[no_mangle]
+pub unsafe extern "C" fn nx_free(ptr: *mut u8, len: usize) {
+    if !ptr.is_null() {
+        drop(Vec::from_raw_parts(ptr, 0, len.max(1)));
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn nx_result_ptr() -> *const u8 {
+    STATE.with(|s| s.borrow().result.as_ptr())
+}
+
+#[no_mangle]
+pub extern "C" fn nx_result_len() -> usize {
+    STATE.with(|s| s.borrow().result.len())
+}
+
+// ---- documents ------------------------------------------------------------
+
+/// Returns a handle (>= 0) or a negated error code.
+#[no_mangle]
+pub extern "C" fn nx_doc_new(width: u32, height: u32) -> i32 {
+    store(Document::new(width, height))
+}
+
+/// # Safety
+/// See [`input`].
+#[no_mangle]
+pub unsafe extern "C" fn nx_doc_from_png(ptr: *const u8, len: usize) -> i32 {
+    store(Document::from_png(input(ptr, len)))
+}
+
+/// # Safety
+/// See [`input`].
+#[no_mangle]
+pub unsafe extern "C" fn nx_doc_load(ptr: *const u8, len: usize) -> i32 {
+    store(Document::load_nxs(input(ptr, len)))
+}
+
+#[no_mangle]
+pub extern "C" fn nx_doc_free(id: i32) {
+    STATE.with(|s| {
+        if let Some(slot) = s.borrow_mut().docs.get_mut(id as usize) {
+            *slot = None;
+        }
+    });
+}
+
+#[no_mangle]
+pub extern "C" fn nx_doc_save(id: i32) -> i32 {
+    status(id, |doc, st| {
+        *st.result = doc.save_nxs()?;
+        Ok(())
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn nx_doc_export_png(id: i32, scale: u32) -> i32 {
+    status(id, |doc, st| {
+        *st.result = doc.export_png(scale)?;
+        Ok(())
+    })
+}
+
+/// Writes the panel state as JSON to the result buffer.
+#[no_mangle]
+pub extern "C" fn nx_doc_state(id: i32) -> i32 {
+    status(id, |doc, st| {
+        *st.result = doc.state_json().into_bytes();
+        Ok(())
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn nx_doc_revision(id: i32) -> u32 {
+    with_doc(id, 0, |doc, _| doc.revision())
+}
+
+/// Pointer to the flattened RGBA image (`width * height * 4` bytes), valid until
+/// the document is freed. Call `nx_doc_flush` first to bring it up to date.
+#[no_mangle]
+pub extern "C" fn nx_doc_composite_ptr(id: i32) -> *const u8 {
+    with_doc(id, std::ptr::null(), |doc, _| doc.composite().as_ptr())
+}
+
+/// Recomposites changed pixels. Returns 1 and stores the changed rectangle
+/// (read it with `nx_dirty(0..4)` = x, y, w, h), or 0 when nothing changed.
+#[no_mangle]
+pub extern "C" fn nx_doc_flush(id: i32) -> i32 {
+    with_doc(id, 0, |doc, st| match doc.flush() {
+        Some(r) => {
+            *st.dirty = [r.x, r.y, r.w, r.h];
+            1
+        }
+        None => 0,
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn nx_dirty(index: u32) -> i32 {
+    STATE.with(|s| s.borrow().dirty.get(index as usize).copied().unwrap_or(0))
+}
+
+// ---- drawing --------------------------------------------------------------
+
+pub const FLAG_ROUND: u32 = 1;
+pub const FLAG_FILLED: u32 = 2;
+pub const FLAG_PIXEL_PERFECT: u32 = 4;
+pub const FLAG_MIRROR_X: u32 = 8;
+pub const FLAG_MIRROR_Y: u32 = 16;
+
+#[no_mangle]
+pub extern "C" fn nx_stroke_begin(id: i32, tool: u32, rgba: u32, size: u32, flags: u32, x: i32, y: i32) -> i32 {
+    let Some(tool) = u8::try_from(tool).ok().and_then(Tool::from_u8) else {
+        return ERR_BAD_ARG;
+    };
+    let opts = StrokeOpts {
+        tool,
+        color: unpack(rgba),
+        size,
+        round: flags & FLAG_ROUND != 0,
+        filled: flags & FLAG_FILLED != 0,
+        pixel_perfect: flags & FLAG_PIXEL_PERFECT != 0,
+        mirror_x: flags & FLAG_MIRROR_X != 0,
+        mirror_y: flags & FLAG_MIRROR_Y != 0,
+    };
+    status(id, |doc, _| doc.stroke_begin(opts, x, y))
+}
+
+#[no_mangle]
+pub extern "C" fn nx_stroke_move(id: i32, x: i32, y: i32) {
+    with_doc(id, (), |doc, _| doc.stroke_move(x, y));
+}
+
+/// Returns 1 when the stroke changed the layer (an undo step was recorded).
+#[no_mangle]
+pub extern "C" fn nx_stroke_end(id: i32) -> i32 {
+    with_doc(id, 0, |doc, _| doc.stroke_end() as i32)
+}
+
+#[no_mangle]
+pub extern "C" fn nx_stroke_cancel(id: i32) {
+    with_doc(id, (), |doc, _| doc.stroke_cancel());
+}
+
+#[no_mangle]
+pub extern "C" fn nx_fill(id: i32, x: i32, y: i32, rgba: u32, contiguous: u32) -> i32 {
+    status(id, |doc, _| doc.fill(x, y, unpack(rgba), contiguous != 0).map(|_| ()))
+}
+
+#[no_mangle]
+pub extern "C" fn nx_pick(id: i32, x: i32, y: i32) -> u32 {
+    with_doc(id, 0, |doc, _| u32::from_le_bytes(doc.pick(x, y)))
+}
+
+#[no_mangle]
+pub extern "C" fn nx_undo(id: i32) -> i32 {
+    with_doc(id, 0, |doc, _| doc.undo() as i32)
+}
+
+#[no_mangle]
+pub extern "C" fn nx_redo(id: i32) -> i32 {
+    with_doc(id, 0, |doc, _| doc.redo() as i32)
+}
+
+// ---- layers ---------------------------------------------------------------
+
+#[no_mangle]
+pub extern "C" fn nx_layer_add(id: i32) -> i32 {
+    status(id, |doc, _| doc.add_layer().map(|_| ()))
+}
+
+#[no_mangle]
+pub extern "C" fn nx_layer_duplicate(id: i32, index: u32) -> i32 {
+    status(id, |doc, _| doc.duplicate_layer(index as usize).map(|_| ()))
+}
+
+#[no_mangle]
+pub extern "C" fn nx_layer_remove(id: i32, index: u32) -> i32 {
+    status(id, |doc, _| doc.remove_layer(index as usize))
+}
+
+#[no_mangle]
+pub extern "C" fn nx_layer_move(id: i32, from: u32, to: u32) -> i32 {
+    status(id, |doc, _| doc.move_layer(from as usize, to as usize))
+}
+
+#[no_mangle]
+pub extern "C" fn nx_layer_merge_down(id: i32, index: u32) -> i32 {
+    status(id, |doc, _| doc.merge_down(index as usize))
+}
+
+#[no_mangle]
+pub extern "C" fn nx_layer_set_active(id: i32, index: u32) -> i32 {
+    status(id, |doc, _| doc.set_active(index as usize))
+}
+
+#[no_mangle]
+pub extern "C" fn nx_layer_set_visible(id: i32, index: u32, visible: u32) -> i32 {
+    status(id, |doc, _| doc.set_layer_visible(index as usize, visible != 0))
+}
+
+#[no_mangle]
+pub extern "C" fn nx_layer_set_locked(id: i32, index: u32, locked: u32) -> i32 {
+    status(id, |doc, _| doc.set_layer_locked(index as usize, locked != 0))
+}
+
+#[no_mangle]
+pub extern "C" fn nx_layer_set_opacity(id: i32, index: u32, opacity: u32) -> i32 {
+    status(id, |doc, _| doc.set_layer_opacity(index as usize, opacity.min(255) as u8))
+}
+
+/// # Safety
+/// See [`input`]. The bytes must be UTF-8; invalid sequences are replaced.
+#[no_mangle]
+pub unsafe extern "C" fn nx_layer_set_name(id: i32, index: u32, ptr: *const u8, len: usize) -> i32 {
+    let name = String::from_utf8_lossy(input(ptr, len)).into_owned();
+    status(id, |doc, _| doc.set_layer_name(index as usize, &name))
+}
+
+/// Adds a PNG as a new layer above the active one.
+///
+/// # Safety
+/// See [`input`] for both buffers.
+#[no_mangle]
+pub unsafe extern "C" fn nx_layer_import_png(
+    id: i32,
+    name_ptr: *const u8,
+    name_len: usize,
+    ptr: *const u8,
+    len: usize,
+) -> i32 {
+    let name = String::from_utf8_lossy(input(name_ptr, name_len)).into_owned();
+    let bytes = input(ptr, len);
+    status(id, |doc, _| doc.import_png_layer(&name, bytes).map(|_| ()))
+}

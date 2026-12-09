@@ -1,10 +1,11 @@
 // No console window in release builds on Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use nx_project::{NewProject, ProjectManifest, RecentEntry};
+use nx_project::{FileEntry, NewProject, ProjectManifest, RecentEntry};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
+use tauri_plugin_dialog::DialogExt;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -78,6 +79,46 @@ fn remove_recent(app: AppHandle, path: String) -> CmdResult<Vec<RecentEntry>> {
     nx_project::remove_recent(&recent_file(&app)?, &path).map_err(err)
 }
 
+// ---- project files ---------------------------------------------------------
+// Paths are relative to the project folder and validated by nx_project::resolve.
+
+#[tauri::command]
+fn list_files(project: String, dir: String) -> CmdResult<Vec<FileEntry>> {
+    nx_project::list_files(Path::new(&project), &dir).map_err(err)
+}
+
+#[tauri::command]
+fn read_file(project: String, path: String) -> CmdResult<Vec<u8>> {
+    nx_project::read_file(Path::new(&project), &path).map_err(err)
+}
+
+#[tauri::command]
+fn write_file(project: String, path: String, bytes: Vec<u8>) -> CmdResult<()> {
+    nx_project::write_file(Path::new(&project), &path, &bytes).map_err(err)
+}
+
+#[tauri::command]
+fn delete_file(project: String, path: String) -> CmdResult<()> {
+    nx_project::delete_file(Path::new(&project), &path).map_err(err)
+}
+
+/// "Save as" for exports. The destination is chosen in a native dialog on this
+/// side, so the UI can never write to a path the user did not pick.
+/// Returns the saved path, or None when the dialog was cancelled.
+#[tauri::command]
+async fn export_file(app: AppHandle, suggested_name: String, bytes: Vec<u8>) -> CmdResult<Option<String>> {
+    let mut dialog = app.dialog().file().set_file_name(&suggested_name);
+    if let Some(ext) = Path::new(&suggested_name).extension().and_then(|e| e.to_str()) {
+        dialog = dialog.add_filter(ext.to_uppercase(), &[ext]);
+    }
+    let Some(picked) = dialog.blocking_save_file() else {
+        return Ok(None);
+    };
+    let path = picked.into_path().map_err(err)?;
+    std::fs::write(&path, bytes).map_err(err)?;
+    Ok(Some(path.to_string_lossy().into_owned()))
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -87,6 +128,11 @@ fn main() {
             open_project,
             list_recent,
             remove_recent,
+            list_files,
+            read_file,
+            write_file,
+            delete_file,
+            export_file,
         ])
         .run(tauri::generate_context!())
         .expect("failed to start UI White");

@@ -6,6 +6,7 @@ import { Logo } from "@/app/Logo";
 import { Preferences } from "@/app/Preferences";
 import { MODES, useApp } from "@/app/store";
 import { Button } from "@/components/ui/button";
+import { PixelEditor } from "@/features/pixel/PixelEditor";
 import type { ProjectInfo } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
 
@@ -40,14 +41,6 @@ function ModeTabs() {
   );
 }
 
-function PanelTitle({ children }: { children: React.ReactNode }) {
-  return (
-    <h3 className="border-b px-3 py-2 text-[11px] font-medium tracking-wider text-muted-foreground uppercase">
-      {children}
-    </h3>
-  );
-}
-
 export function Workspace({ project }: { project: ProjectInfo }) {
   const { t } = useTranslation();
   const mode = useApp((s) => s.mode);
@@ -57,7 +50,7 @@ export function Workspace({ project }: { project: ProjectInfo }) {
   const codepoint = `U+${manifest.codepointStart.toString(16).toUpperCase().padStart(4, "0")}`;
 
   return (
-    <div className="grid h-full grid-rows-[auto_1fr_auto] bg-background">
+    <div className="grid h-full grid-rows-[auto_minmax(0,1fr)_auto] bg-background">
       <header className="flex h-11 items-center gap-3 border-b px-3">
         <Logo size={22} />
         <span className="max-w-48 truncate text-sm font-semibold">{manifest.name}</span>
@@ -80,9 +73,10 @@ export function Workspace({ project }: { project: ProjectInfo }) {
         </Button>
       </header>
 
-      <div className="grid min-h-0 grid-cols-[3rem_1fr_17rem]">
-        <aside className="border-r" aria-label={t("workspace.tools")} />
-
+      {mode === "textures" || mode === "icons" ? (
+        // Keyed so switching project or kind starts a clean editor.
+        <PixelEditor key={`${project.path}|${mode}`} project={project} kind={mode} />
+      ) : (
         <main className="canvas-backdrop relative grid min-w-0 place-items-center overflow-hidden">
           <AnimatePresence mode="wait">
             <motion.div
@@ -101,16 +95,7 @@ export function Workspace({ project }: { project: ProjectInfo }) {
             </motion.div>
           </AnimatePresence>
         </main>
-
-        <aside className="grid grid-rows-2 border-l">
-          <section>
-            <PanelTitle>{t("workspace.inspector")}</PanelTitle>
-          </section>
-          <section className="border-t">
-            <PanelTitle>{t("workspace.layers")}</PanelTitle>
-          </section>
-        </aside>
-      </div>
+      )}
 
       <footer className="flex h-7 items-center gap-3 border-t px-3 font-mono text-[11px] text-muted-foreground">
         <span>MC {manifest.mcVersion}</span>
