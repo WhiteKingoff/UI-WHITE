@@ -1976,6 +1976,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "nx-config"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "nx-export"
 version = "0.1.0"
 dependencies = [
@@ -2058,6 +2066,7 @@ dependencies = [
 name = "nx-wasm"
 version = "0.1.0"
 dependencies = [
+ "nx-config",
  "nx-export",
  "nx-import",
  "nx-ir",

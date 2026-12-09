@@ -1,0 +1,44 @@
+{
+  "plugin": "ajLeaderboards",
+  "file": "config.yml",
+  "detect": ["stat-refresh", "reset-weekly-on"],
+  "about": { "ru": "Топы игроков: как часто считаются, как пишутся числа, что показывать без данных.", "en": "Player tops: how often they are counted, how numbers are written, what shows without data." },
+  "sections": [
+    {
+      "title": { "ru": "Подсчёт", "en": "Counting" },
+      "fields": [
+        { "path": "stat-refresh", "type": "int", "min": 20, "max": 72000, "default": 1200, "label": { "ru": "Как часто обновлять значения онлайн-игроков", "en": "Refresh online players' values every" }, "unit": { "ru": "тиков (20 = 1 с)", "en": "ticks (20 = 1 s)" } },
+        { "path": "update-on-join", "type": "bool", "default": true, "label": { "ru": "Обновлять при входе игрока", "en": "Update when a player joins" } },
+        { "path": "update-on-leave", "type": "bool", "default": true, "label": { "ru": "Обновлять при выходе игрока", "en": "Update when a player leaves" } },
+        { "path": "reverse-sort", "type": "list", "label": { "ru": "Топы, где меньше — лучше", "en": "Tops where less is better" }, "hint": { "ru": "Имена таблиц, например statistic_deaths.", "en": "Board names, such as statistic_deaths." } },
+        { "path": "dont-add-zero", "type": "list", "label": { "ru": "Не добавлять игроков с нулём", "en": "Leave out players with zero" }, "hint": { "ru": "Имена таблиц.", "en": "Board names." } },
+        { "path": "reset-weekly-on", "type": "enum", "default": "sunday", "label": { "ru": "Недельный топ сбрасывается в", "en": "Weekly tops reset on" }, "options": [
+          { "value": "monday", "label": { "ru": "понедельник", "en": "Monday" } },
+          { "value": "tuesday", "label": { "ru": "вторник", "en": "Tuesday" } },
+          { "value": "wednesday", "label": { "ru": "среду", "en": "Wednesday" } },
+          { "value": "thursday", "label": { "ru": "четверг", "en": "Thursday" } },
+          { "value": "friday", "label": { "ru": "пятницу", "en": "Friday" } },
+          { "value": "saturday", "label": { "ru": "субботу", "en": "Saturday" } },
+          { "value": "sunday", "label": { "ru": "воскресенье", "en": "Sunday" } }
+        ] }
+      ]
+    },
+    {
+      "title": { "ru": "Вид значений", "en": "How values look" },
+      "fields": [
+        { "path": "comma", "type": "string", "default": ",", "label": { "ru": "Разделитель тысяч", "en": "Thousands separator" } },
+        { "path": "decimal", "type": "string", "default": ".", "label": { "ru": "Десятичный разделитель", "en": "Decimal separator" } },
+        { "path": "no-data-name", "type": "text", "default": "---", "label": { "ru": "Ник на пустом месте", "en": "Name of an empty place" } },
+        { "path": "no-data-score", "type": "text", "default": "---", "label": { "ru": "Значение на пустом месте", "en": "Value of an empty place" } },
+        { "path": "value-names", "type": "list", "label": { "ru": "Подписи к значениям", "en": "Value names" }, "hint": { "ru": "таблица%подпись, например statistic_player_kills%убийств", "en": "board%name, such as statistic_player_kills%kills" } },
+        { "path": "fetch-prefix-suffix-from-vault", "type": "bool", "default": true, "label": { "ru": "Брать префиксы игроков из Vault", "en": "Take player prefixes from Vault" } }
+      ]
+    },
+    {
+      "title": { "ru": "Отладка", "en": "Debugging" },
+      "fields": [
+        { "path": "debug", "type": "bool", "default": false, "label": { "ru": "Отладочные сообщения в консоли", "en": "Debug output in the console" } }
+      ]
+    }
+  ]
+}

@@ -79,6 +79,8 @@ interface Wasm {
   nx_zip(ptr: number, len: number): number;
   nx_dialog_export(ptr: number, len: number): number;
   nx_holo_export(ptr: number, len: number): number;
+  nx_config_outline(ptr: number, len: number): number;
+  nx_config_set(ptr: number, len: number): number;
   nx_mc_atlas(ptr: number, len: number, icon: number): number;
   nx_font_load(ptr: number, len: number): number;
   nx_font_clear(): void;
@@ -123,6 +125,9 @@ const ERROR_KEYS: Record<number, string> = {
   122: "packBadName",
   123: "packDuplicate",
   124: "packEmpty",
+  130: "configNotAMap",
+  131: "configNotEditable",
+  132: "configBadValue",
 };
 
 /** `key` maps to an i18n message under `pixel.errors`. */
@@ -644,6 +649,32 @@ export interface HoloExportResult {
 export function exportHolograms(holograms: unknown[]): HoloExportResult {
   check(withBytes(encoder.encode(JSON.stringify(holograms)), (p, n) => w().nx_holo_export(p, n)));
   return JSON.parse(decoder.decode(takeResult())) as HoloExportResult;
+}
+
+export type ConfigKind = "bool" | "int" | "float" | "string" | "list" | "map" | "null" | "raw";
+
+/** One key of a plugin config, as read by nx-config. */
+export interface ConfigEntry {
+  path: string[];
+  kind: ConfigKind;
+  /** Bool, number, string or list of strings; null for maps, raw YAML and empty values. */
+  value: boolean | number | string | string[] | null;
+  /** Comment lines right above the key. */
+  comment: string;
+  /** 0-based line of the key. */
+  line: number;
+}
+
+/** Every key of a YAML config, in file order. */
+export function configOutline(text: string): ConfigEntry[] {
+  check(withBytes(encoder.encode(text), (p, n) => w().nx_config_outline(p, n)));
+  return JSON.parse(decoder.decode(takeResult())) as ConfigEntry[];
+}
+
+/** The config with one value changed (or added) in place; comments and layout stay. */
+export function configSet(text: string, path: string[], value: boolean | number | string | string[] | null): string {
+  check(withBytes(encoder.encode(JSON.stringify({ text, path, value })), (p, n) => w().nx_config_set(p, n)));
+  return decoder.decode(takeResult());
 }
 
 /** A ZIP archive of the files. */

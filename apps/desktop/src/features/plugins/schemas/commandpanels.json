@@ -1,0 +1,54 @@
+{
+  "plugin": "CommandPanels",
+  "file": "config.yml",
+  "detect": ["config.refresh-panels", "config.format"],
+  "about": { "ru": "Панели: обновление, сообщения игрокам, ввод в чат, покупки.", "en": "Panels: refreshing, messages to players, chat input, purchases." },
+  "sections": [
+    {
+      "title": { "ru": "Панели", "en": "Panels" },
+      "fields": [
+        { "path": "config.refresh-panels", "type": "bool", "default": true, "label": { "ru": "Обновлять открытые панели", "en": "Refresh open panels" }, "hint": { "ru": "Чтобы плейсхолдеры в предметах менялись, пока панель открыта.", "en": "So placeholders in items change while the panel is open." } },
+        { "path": "config.refresh-delay", "type": "int", "min": 1, "max": 1200, "default": 20, "label": { "ru": "Период обновления", "en": "Refresh every" }, "unit": { "ru": "тиков (20 = 1 с)", "en": "ticks (20 = 1 s)" } },
+        { "path": "config.custom-commands", "type": "bool", "default": true, "label": { "ru": "Свои команды открытия панелей", "en": "Custom panel commands" } },
+        { "path": "config.auto-register-commands", "type": "bool", "default": false, "label": { "ru": "Регистрировать команды панелей на сервере", "en": "Register panel commands on the server" }, "hint": { "ru": "Тогда команды панелей подсказываются в чате по Tab.", "en": "Then panel commands show up in Tab completion." } },
+        { "path": "config.hotbar-items", "type": "bool", "default": true, "label": { "ru": "Предметы в хотбаре, открывающие панели", "en": "Hotbar items that open panels" } },
+        { "path": "config.panel-blocks", "type": "bool", "default": true, "label": { "ru": "Блоки, открывающие панели", "en": "Blocks that open panels" } },
+        { "path": "config.ingame-editor", "type": "bool", "default": true, "label": { "ru": "Редактор в игре", "en": "In-game editor" } },
+        { "path": "config.server-ping-timeout", "type": "int", "min": 1, "max": 120, "default": 10, "label": { "ru": "Ожидание ответа сервера сети", "en": "Network server ping timeout" } },
+        { "path": "config.allow-unsafe-mini-message", "type": "bool", "default": false, "label": { "ru": "Небезопасные теги MiniMessage", "en": "Unsafe MiniMessage tags" }, "hint": { "ru": "Оставьте выключенным, если игроки могут вводить текст в панели.", "en": "Keep it off if players can type text into panels." } },
+        { "path": "config.update-notifications", "type": "bool", "default": true, "label": { "ru": "Сообщать об обновлениях плагина", "en": "Tell about plugin updates" } }
+      ]
+    },
+    {
+      "title": { "ru": "Сообщения", "en": "Messages" },
+      "fields": [
+        { "path": "config.format.tag", "type": "text", "label": { "ru": "Префикс сообщений", "en": "Message prefix" } },
+        { "path": "config.format.perms", "type": "text", "label": { "ru": "Нет прав", "en": "No permission" } },
+        { "path": "config.format.reload", "type": "text", "label": { "ru": "Перезагружено", "en": "Reloaded" } },
+        { "path": "config.format.nopanel", "type": "text", "label": { "ru": "Панель не найдена", "en": "Panel not found" } },
+        { "path": "config.format.noitem", "type": "text", "label": { "ru": "Нет предмета для клика", "en": "No clickable item" } },
+        { "path": "config.format.notitem", "type": "text", "label": { "ru": "Игрок не найден", "en": "Player not found" } },
+        { "path": "config.format.error", "type": "text", "label": { "ru": "Ошибка в конфиге", "en": "Config error" } },
+        { "path": "config.format.offline", "type": "text", "label": { "ru": "Сервер сети выключен", "en": "Network server offline" } },
+        { "path": "config.format.input", "type": "text", "label": { "ru": "Слишком длинный ввод", "en": "Input too long" } }
+      ]
+    },
+    {
+      "title": { "ru": "Ввод в чат", "en": "Chat input" },
+      "fields": [
+        { "path": "input.input-cancel", "type": "string", "default": "cancel", "label": { "ru": "Слово для отмены", "en": "Word that cancels" } },
+        { "path": "input.input-cancelled", "type": "text", "label": { "ru": "Сообщение об отмене", "en": "Cancelled message" } },
+        { "path": "input.max-input-length", "type": "int", "min": -1, "max": 10000, "default": -1, "label": { "ru": "Макс. длина ввода", "en": "Max input length" }, "hint": { "ru": "-1 — без ограничения", "en": "-1 means no limit" } },
+        { "path": "input.input-message", "type": "list", "label": { "ru": "Подсказка игроку", "en": "Prompt to the player" }, "hint": { "ru": "%cp-args% — слово для отмены", "en": "%cp-args% is the cancel word" } }
+      ]
+    },
+    {
+      "title": { "ru": "Обновления плагина", "en": "Plugin updates" },
+      "fields": [
+        { "path": "updater.update-checks", "type": "bool", "default": true, "label": { "ru": "Проверять обновления", "en": "Check for updates" } },
+        { "path": "updater.auto-update", "type": "bool", "default": false, "label": { "ru": "Обновляться самому", "en": "Update by itself" } },
+        { "path": "updater.minor-updates-only", "type": "bool", "default": true, "label": { "ru": "Только мелкие обновления", "en": "Minor updates only" } }
+      ]
+    }
+  ]
+}

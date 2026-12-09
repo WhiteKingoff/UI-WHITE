@@ -8,6 +8,7 @@ import { MODES, useApp } from "@/app/store";
 import { Button } from "@/components/ui/button";
 import { DialogEditor } from "@/features/dialog/DialogEditor";
 import { HoloEditor } from "@/features/holo/HoloEditor";
+import { PluginsEditor } from "@/features/plugins/PluginsEditor";
 import { HudEditor } from "@/features/hud/HudEditor";
 import { LibraryDialog } from "@/features/library/Library";
 import { LibraryShelf } from "@/features/library/Shelf";
@@ -104,8 +105,10 @@ export function Workspace({ project }: { project: ProjectInfo }) {
         <HudEditor key={`${project.path}|${revision}`} project={project} />
       ) : mode === "dialogs" ? (
         <DialogEditor key={`${project.path}|${revision}`} project={project} />
-      ) : (
+      ) : mode === "holograms" ? (
         <HoloEditor key={`${project.path}|${revision}`} project={project} />
+      ) : (
+        <PluginsEditor key={`${project.path}|${revision}`} project={project} />
       )}
       <LibraryShelf />
       </div>

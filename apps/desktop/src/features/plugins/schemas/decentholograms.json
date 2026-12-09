@@ -1,0 +1,60 @@
+{
+  "plugin": "DecentHolograms",
+  "file": "config.yml",
+  "docs": "https://wiki.decentholograms.eu/",
+  "detect": ["defaults.display-range", "click-cooldown"],
+  "about": { "ru": "Голограммы: значения по умолчанию для новых голограмм, клики, урон и лечение над мобами.", "en": "Holograms: defaults for new holograms, clicks, damage and healing above mobs." },
+  "sections": [
+    {
+      "title": { "ru": "Новые голограммы", "en": "New holograms" },
+      "fields": [
+        { "path": "defaults.display-range", "type": "int", "min": 1, "max": 256, "default": 48, "label": { "ru": "Видны с расстояния", "en": "Seen from" }, "unit": { "ru": "блоков", "en": "blocks" } },
+        { "path": "defaults.update-range", "type": "int", "min": 1, "max": 256, "default": 48, "label": { "ru": "Обновляются с расстояния", "en": "Update from" }, "unit": { "ru": "блоков", "en": "blocks" }, "hint": { "ru": "Дальше этого плейсхолдеры в строках не обновляются.", "en": "Farther away, placeholders in lines do not update." } },
+        { "path": "defaults.update-interval", "type": "int", "min": 1, "max": 72000, "default": 20, "label": { "ru": "Обновление плейсхолдеров", "en": "Placeholder updates" }, "unit": { "ru": "тиков (20 = 1 с)", "en": "ticks (20 = 1 s)" } },
+        { "path": "defaults.text", "type": "text", "default": "Blank Line", "label": { "ru": "Текст новой строки", "en": "Text of a new line" }, "hint": { "ru": "Что пишется в строку, добавленную командой без текста.", "en": "What a line added by command without text says." } },
+        { "path": "defaults.down-origin", "type": "bool", "default": false, "label": { "ru": "Строки растут вверх от точки", "en": "Lines grow up from the point" } }
+      ]
+    },
+    {
+      "title": { "ru": "Высота строк", "en": "Line heights" },
+      "fields": [
+        { "path": "defaults.height.text", "type": "float", "min": 0, "max": 5, "step": 0.05, "default": 0.3, "label": { "ru": "Текст", "en": "Text" }, "unit": { "ru": "блока", "en": "blocks" } },
+        { "path": "defaults.height.icon", "type": "float", "min": 0, "max": 5, "step": 0.05, "default": 0.6, "label": { "ru": "Предмет", "en": "Item" }, "unit": { "ru": "блока", "en": "blocks" } },
+        { "path": "defaults.height.head", "type": "float", "min": 0, "max": 5, "step": 0.05, "default": 0.75, "label": { "ru": "Голова", "en": "Head" }, "unit": { "ru": "блока", "en": "blocks" } },
+        { "path": "defaults.height.smallhead", "type": "float", "min": 0, "max": 5, "step": 0.05, "default": 0.6, "label": { "ru": "Маленькая голова", "en": "Small head" }, "unit": { "ru": "блока", "en": "blocks" } }
+      ]
+    },
+    {
+      "title": { "ru": "Общее", "en": "General" },
+      "fields": [
+        { "path": "click-cooldown", "type": "int", "min": 0, "max": 1200, "default": 5, "label": { "ru": "Пауза между кликами", "en": "Click cooldown" }, "unit": { "ru": "тиков", "en": "ticks" } },
+        { "path": "allow-placeholders-inside-animations", "type": "bool", "default": false, "label": { "ru": "Плейсхолдеры внутри анимаций", "en": "Placeholders inside animations" } },
+        { "path": "update-checker", "type": "bool", "default": true, "label": { "ru": "Проверять обновления плагина", "en": "Check for plugin updates" } }
+      ]
+    },
+    {
+      "title": { "ru": "Урон над мобами", "en": "Damage above mobs" },
+      "fields": [
+        { "path": "damage-display.enabled", "type": "bool", "default": false, "label": { "ru": "Показывать урон", "en": "Show damage" }, "hint": { "ru": "Всплывающее число при ударе.", "en": "A floating number on a hit." } },
+        { "path": "damage-display.players", "type": "bool", "default": true, "label": { "ru": "По игрокам", "en": "On players" } },
+        { "path": "damage-display.mobs", "type": "bool", "default": true, "label": { "ru": "По мобам", "en": "On mobs" } },
+        { "path": "damage-display.zero-damage", "type": "bool", "default": false, "label": { "ru": "Показывать нулевой урон", "en": "Show zero damage" } },
+        { "path": "damage-display.duration", "type": "int", "min": 1, "max": 1200, "default": 40, "label": { "ru": "Сколько висит", "en": "Shown for" }, "unit": { "ru": "тиков", "en": "ticks" } },
+        { "path": "damage-display.appearance", "type": "text", "default": "&c{damage}", "label": { "ru": "Вид", "en": "Look" }, "hint": { "ru": "{damage} — урон", "en": "{damage} is the damage" } },
+        { "path": "damage-display.critical-appearance", "type": "text", "default": "&4&lCrit!&4 {damage}", "label": { "ru": "Вид крита", "en": "Look of a crit" } },
+        { "path": "damage-display.height", "type": "float", "min": -5, "max": 5, "step": 0.1, "default": 0, "label": { "ru": "Сдвиг по высоте", "en": "Height offset" }, "unit": { "ru": "блока", "en": "blocks" } }
+      ]
+    },
+    {
+      "title": { "ru": "Лечение над мобами", "en": "Healing above mobs" },
+      "fields": [
+        { "path": "healing-display.enabled", "type": "bool", "default": false, "label": { "ru": "Показывать лечение", "en": "Show healing" } },
+        { "path": "healing-display.players", "type": "bool", "default": true, "label": { "ru": "У игроков", "en": "On players" } },
+        { "path": "healing-display.mobs", "type": "bool", "default": true, "label": { "ru": "У мобов", "en": "On mobs" } },
+        { "path": "healing-display.duration", "type": "int", "min": 1, "max": 1200, "default": 40, "label": { "ru": "Сколько висит", "en": "Shown for" }, "unit": { "ru": "тиков", "en": "ticks" } },
+        { "path": "healing-display.appearance", "type": "text", "default": "&a+ {heal}", "label": { "ru": "Вид", "en": "Look" }, "hint": { "ru": "{heal} — сколько вылечено", "en": "{heal} is the amount healed" } },
+        { "path": "healing-display.height", "type": "float", "min": -5, "max": 5, "step": 0.1, "default": 0, "label": { "ru": "Сдвиг по высоте", "en": "Height offset" }, "unit": { "ru": "блока", "en": "blocks" } }
+      ]
+    }
+  ]
+}

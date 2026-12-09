@@ -567,6 +567,48 @@ pub unsafe extern "C" fn nx_holo_export(ptr: *const u8, len: usize) -> i32 {
     0
 }
 
+/// The keys of a plugin config (YAML text). Result buffer: `[{path,kind,value,comment,line}]`.
+///
+/// # Safety
+/// See [`input`].
+#[no_mangle]
+pub unsafe extern "C" fn nx_config_outline(ptr: *const u8, len: usize) -> i32 {
+    let Ok(text) = std::str::from_utf8(input(ptr, len)) else { return ERR_BAD_ARG };
+    let out = nx_config::outline(text);
+    STATE.with(|st| st.borrow_mut().result = serde_json::to_vec(&out).unwrap_or_default());
+    0
+}
+
+const ERR_CONFIG_NOT_A_MAP: i32 = 130;
+const ERR_CONFIG_NOT_EDITABLE: i32 = 131;
+const ERR_CONFIG_BAD_VALUE: i32 = 132;
+
+#[derive(serde::Deserialize)]
+struct ConfigSet {
+    text: String,
+    path: Vec<String>,
+    value: serde_json::Value,
+}
+
+/// One value of a plugin config changed in place. Input: `{"text","path":[…],"value"}`.
+/// Result buffer: the new text.
+///
+/// # Safety
+/// See [`input`].
+#[no_mangle]
+pub unsafe extern "C" fn nx_config_set(ptr: *const u8, len: usize) -> i32 {
+    let Ok(req) = serde_json::from_slice::<ConfigSet>(input(ptr, len)) else { return ERR_BAD_JSON };
+    match nx_config::set(&req.text, &req.path, &req.value) {
+        Ok(text) => {
+            STATE.with(|st| st.borrow_mut().result = text.into_bytes());
+            0
+        }
+        Err(nx_config::SetError::NotAMap) => ERR_CONFIG_NOT_A_MAP,
+        Err(nx_config::SetError::NotEditable) => ERR_CONFIG_NOT_EDITABLE,
+        Err(nx_config::SetError::BadValue) => ERR_CONFIG_BAD_VALUE,
+    }
+}
+
 /// A ZIP of the given files. Input: framed `[[path,len]]` + their bytes. Blob buffer: the archive.
 ///
 /// # Safety

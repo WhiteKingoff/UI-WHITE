@@ -1,0 +1,17 @@
+{
+  "plugin": "DeluxeMenus",
+  "file": "config.yml",
+  "docs": "https://wiki.helpch.at/clips-plugins/deluxemenus",
+  "detect": ["gui_menus"],
+  "about": { "ru": "Меню: какие файлы меню загружаются. Меню из этого проекта можно зарегистрировать здесь одной кнопкой.", "en": "Menus: which menu files load. Menus of this project can be registered here with one button." },
+  "registersMenus": true,
+  "sections": [
+    {
+      "title": { "ru": "Общее", "en": "General" },
+      "fields": [
+        { "path": "debug", "type": "bool", "default": false, "label": { "ru": "Отладочные сообщения в консоли", "en": "Debug output in the console" } },
+        { "path": "check_updates", "type": "bool", "default": true, "label": { "ru": "Проверять обновления плагина", "en": "Check for plugin updates" } }
+      ]
+    }
+  ]
+}

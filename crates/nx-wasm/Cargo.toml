@@ -16,5 +16,6 @@ nx-import = { path = "../nx-import" }
 nx-library = { path = "../nx-library" }
 nx-pack = { path = "../nx-pack" }
 nx-mcassets = { path = "../nx-mcassets" }
+nx-config = { path = "../nx-config" }
 serde.workspace = true
 serde_json.workspace = true
