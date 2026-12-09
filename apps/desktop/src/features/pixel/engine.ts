@@ -278,8 +278,10 @@ export interface ExportResult {
   warnings: ExportWarning[];
   /** Ready-to-paste title per menu id, for menus with a background texture. */
   titles: Record<string, string>;
-  /** Resource pack zip, when any menu needs one. */
+  /** Zip with everything the backgrounds need, when any menu has one. */
   pack: Uint8Array | null;
+  /** Suggested file name for `pack`. */
+  packName: string;
 }
 
 /** What the pack builder needs to know about the project. */
@@ -290,6 +292,10 @@ export interface ExportProject {
   codepointStart: number;
 }
 
+/** Who delivers background textures to players: a standalone pack or a pack plugin. */
+export const DELIVERIES = ["vanilla", "nexo", "oraxen", "itemsadder"] as const;
+export type Delivery = (typeof DELIVERIES)[number];
+
 /** Target codes of `nx_export`. */
 export const EXPORT_TARGET = { deluxemenus: 0 } as const;
 
@@ -299,6 +305,7 @@ export const EXPORT_TARGET = { deluxemenus: 0 } as const;
  */
 export function exportMenus(
   target: number,
+  delivery: Delivery,
   project: ExportProject,
   menus: unknown[],
   textures: { name: string; nxs: Uint8Array }[],
@@ -306,7 +313,7 @@ export function exportMenus(
   const docs: { name: string; doc: PixelDoc }[] = [];
   try {
     for (const t of textures) docs.push({ name: t.name, doc: PixelDoc.load(t.nxs) });
-    const input = { project, menus, textures: docs.map((d) => ({ name: d.name, doc: d.doc.id })) };
+    const input = { project, delivery, menus, textures: docs.map((d) => ({ name: d.name, doc: d.doc.id })) };
     check(withBytes(encoder.encode(JSON.stringify(input)), (p, n) => w().nx_export(target, p, n)));
     const result = JSON.parse(decoder.decode(takeResult())) as Omit<ExportResult, "pack"> & { pack: boolean };
     const pack = result.pack ? new Uint8Array(w().memory.buffer, w().nx_blob_ptr(), w().nx_blob_len()).slice() : null;

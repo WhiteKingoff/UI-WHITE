@@ -361,6 +361,9 @@ pub unsafe extern "C" fn nx_layer_import_png(
 #[derive(serde::Deserialize)]
 struct ExportInput {
     project: nx_pack::PackSettings,
+    /// How background textures reach the client: `vanilla`, `nexo`, `oraxen` or `itemsadder`.
+    #[serde(default)]
+    delivery: nx_pack::Delivery,
     menus: Vec<nx_ir::Menu>,
     /// Background textures as handles of open documents.
     #[serde(default)]
@@ -383,8 +386,8 @@ struct ExportOutput<'a> {
 
 /// Exports every menu for a target plugin and builds the resource pack.
 ///
-/// Input: `{"project":{name,namespace,mcVersion,codepointStart},"menus":[…],"textures":[{name,doc}]}`.
-/// Result buffer: `{"files":[{path,content}],"warnings":[…],"titles":{…},"pack":bool}`.
+/// Input: `{"project":{name,namespace,mcVersion,codepointStart},"delivery":"vanilla","menus":[…],"textures":[{name,doc}]}`.
+/// Result buffer: `{"files":[{path,content}],"warnings":[…],"titles":{…},"pack_name":"…","pack":bool}`.
 /// Blob buffer: the resource pack zip when `pack` is true.
 /// Targets: 0 = DeluxeMenus.
 ///
@@ -412,7 +415,7 @@ pub unsafe extern "C" fn nx_export(target: i32, ptr: *const u8, len: usize) -> i
             .collect();
         let textures: Vec<nx_pack::Texture> =
             images.iter().map(|(name, width, height, rgba)| nx_pack::Texture { name, width: *width, height: *height, rgba }).collect();
-        let mut export = nx_export::export(target, &input.project, &input.menus, &textures);
+        let mut export = nx_export::export(target, input.delivery, &input.project, &input.menus, &textures);
         s.blob = export.pack.take().unwrap_or_default();
         s.result = serde_json::to_vec(&ExportOutput { export: &export, pack: !s.blob.is_empty() }).unwrap_or_default();
     });

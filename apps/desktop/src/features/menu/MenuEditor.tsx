@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { IconButton, PanelTitle } from "@/features/pixel/controls";
-import { EngineError, EXPORT_TARGET, type ExportResult, exportMenus, loadEngine, spriteToPng } from "@/features/pixel/engine";
+import { DELIVERIES, type Delivery, EngineError, EXPORT_TARGET, type ExportResult, exportMenus, loadEngine, spriteToPng } from "@/features/pixel/engine";
 import { api, errorText, type ProjectInfo } from "@/lib/ipc";
 import { slugify } from "@/lib/targets";
 import { cn } from "@/lib/utils";
@@ -90,6 +90,8 @@ export function MenuEditor({ project }: { project: ProjectInfo }) {
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [background, setBackground] = useState<string | null>(null);
   const [exported, setExported] = useState<ExportResult | null>(null);
+  // Start from the pack plugin chosen for the project, if any.
+  const [delivery, setDelivery] = useState<Delivery>(() => DELIVERIES.find((d) => project.manifest.targets.includes(d)) ?? "vanilla");
 
   // What is on screen vs. what is on disk; a ref so saving never races with typing.
   const live = useRef<{ menu: Menu | null; written: Menu | null; timer: number }>({ menu: null, written: null, timer: 0 });
@@ -258,7 +260,7 @@ export function MenuEditor({ project }: { project: ProjectInfo }) {
     }
   };
 
-  const runExport = async () => {
+  const runExport = async (how: Delivery = delivery) => {
     try {
       await flush();
       await loadEngine();
@@ -277,6 +279,7 @@ export function MenuEditor({ project }: { project: ProjectInfo }) {
       setExported(
         exportMenus(
           EXPORT_TARGET.deluxemenus,
+          how,
           { name, namespace, mcVersion, codepointStart },
           menus,
           loaded.filter((t) => t !== null),
@@ -455,7 +458,16 @@ export function MenuEditor({ project }: { project: ProjectInfo }) {
       </aside>
 
       <NewMenuDialog open={newOpen} taken={ids} onOpenChange={setNewOpen} onCreate={(id, title) => void create(id, title)} />
-      <ExportDialog project={project.path} result={exported} onClose={() => setExported(null)} />
+      <ExportDialog
+        project={project.path}
+        result={exported}
+        delivery={delivery}
+        onDelivery={(next) => {
+          setDelivery(next);
+          void runExport(next);
+        }}
+        onClose={() => setExported(null)}
+      />
     </div>
   );
 }

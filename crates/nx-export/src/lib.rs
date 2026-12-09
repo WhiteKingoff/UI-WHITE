@@ -7,7 +7,7 @@ pub mod deluxemenus;
 mod yaml;
 
 use nx_ir::{Menu, Warning};
-use nx_pack::{PackSettings, Texture};
+use nx_pack::{Delivery, PackSettings, Texture};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -23,7 +23,11 @@ pub struct Export {
     pub warnings: Vec<Warning>,
     /// Ready-to-paste title per menu that has a background texture.
     pub titles: BTreeMap<String, String>,
-    /// The resource pack as a zip, when any menu needs one.
+    /// Suggested name for `pack`.
+    #[serde(rename = "packName")]
+    pub pack_name: &'static str,
+    /// Everything the background textures need (a resource pack, or files for the
+    /// plugin that builds it) as one zip, when any menu needs it.
     #[serde(skip)]
     pub pack: Option<Vec<u8>>,
 }
@@ -33,13 +37,18 @@ pub enum Target {
     DeluxeMenus,
 }
 
-/// Builds the resource pack, then the plugin files that reference it.
-pub fn export(target: Target, settings: &PackSettings, menus: &[Menu], textures: &[Texture]) -> Export {
-    let pack = nx_pack::build(settings, menus, textures);
+/// Builds the background glyphs, then the menu plugin's files that reference them.
+pub fn export(target: Target, delivery: Delivery, settings: &PackSettings, menus: &[Menu], textures: &[Texture]) -> Export {
+    let pack = nx_pack::build(delivery, settings, menus, textures);
     let mut out = match target {
-        Target::DeluxeMenus => deluxemenus::export(menus, &pack.titles),
+        Target::DeluxeMenus => deluxemenus::export(menus, &pack.titles, &settings.mc_version),
     };
+    // Configs written for the pack plugin are shown next to the menu files.
+    for (path, data) in pack.files.iter().filter(|f| pack.configs.contains(&f.0)) {
+        out.files.push(ExportFile { path: path.clone(), content: String::from_utf8_lossy(data).into_owned() });
+    }
     out.pack = pack.zip();
+    out.pack_name = pack.zip_name;
     out.warnings.extend(pack.warnings);
     out.titles = pack.titles;
     out
@@ -58,12 +67,18 @@ mod tests {
             Menu { id: "b".into(), title: "Plain".into(), background: Some("gone".into()), ..Menu::default() },
         ];
         let settings = PackSettings { namespace: "ns".into(), mc_version: "1.21.4".into(), codepoint_start: 0xE000, ..PackSettings::default() };
-        let out = export(Target::DeluxeMenus, &settings, &menus, &textures);
+        let out = export(Target::DeluxeMenus, Delivery::Vanilla, &settings, &menus, &textures);
 
         assert!(out.files[0].content.contains("menu_title: '&f\u{E000}\u{E001}\u{E002}&rShop'\n"));
         assert!(out.files[1].content.contains("menu_title: 'Plain'\n"));
         assert_eq!(out.titles.len(), 1);
         assert_eq!(out.warnings.iter().map(|w| w.code).collect::<Vec<_>>(), ["textureMissing"]);
         assert!(out.pack.is_some());
+        assert_eq!(out.pack_name, "resourcepack.zip");
+
+        let nexo = export(Target::DeluxeMenus, Delivery::Nexo, &settings, &menus, &textures);
+        assert!(nexo.files[0].content.contains("menu_title: '&f%nexo_shift_-8%%nexo_ns_gui_1%%nexo_shift_-13%&rShop'\n"));
+        assert_eq!(nexo.files.last().unwrap().path, "plugins/Nexo/glyphs/ui_white.yml");
+        assert_eq!(nexo.pack_name, "nexo-files.zip");
     }
 }

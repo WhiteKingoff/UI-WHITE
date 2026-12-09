@@ -1,0 +1,154 @@
+//! A standalone resource pack: the glyphs live in the default font, so the
+//! characters work in any plugin's plain-text title.
+
+use crate::{Glyph, Pack, PackSettings, GLYPH_ASCENT, TITLE_X};
+use nx_ir::Warning;
+
+/// End of the Unicode private use area we allocate characters from.
+const LAST_CODEPOINT: u32 = 0xF8FF;
+
+/// `"1.21.4"` → `(21, 4)`; missing or unreadable parts count as 0.
+pub fn mc_version(version: &str) -> (u32, u32) {
+    let mut parts = version.split('.').skip(1).map(|p| p.parse::<u32>().unwrap_or(0));
+    (parts.next().unwrap_or(0), parts.next().unwrap_or(0))
+}
+
+/// `pack_format` for a Java Edition version; unknown newer versions get the newest known value.
+pub fn pack_format(version: &str) -> u32 {
+    match mc_version(version) {
+        (0..=19, _) | (20, 0 | 1) => 15,
+        (20, 2) => 18,
+        (20, 3 | 4) => 22,
+        (20, _) => 32,
+        (21, 0 | 1) => 34,
+        (21, 2 | 3) => 42,
+        (21, 4) => 46,
+        (21, 5) => 55,
+        (21, 6) => 63,
+        _ => 64,
+    }
+}
+
+fn escape(codepoint: u32) -> String {
+    format!("\\u{codepoint:04X}")
+}
+
+fn json_string(text: &str) -> String {
+    let mut out = String::from("\"");
+    for c in text.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            c if (c as u32) < 0x20 => out.push_str(&escape(c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// Writes the pack files and returns the title prefix for each glyph.
+///
+/// Characters: `codepoint_start` is the shared −8 shift, then each glyph takes two
+/// (the image and its own shift back).
+pub(crate) fn render(settings: &PackSettings, glyphs: &[Glyph], pack: &mut Pack) -> Vec<String> {
+    let shift = settings.codepoint_start;
+    let image = |g: &Glyph| shift + g.index as u32 * 2 - 1;
+    let back = |g: &Glyph| shift + g.index as u32 * 2;
+    if shift + glyphs.len() as u32 * 2 > LAST_CODEPOINT {
+        pack.warnings.push(Warning { code: "outOfCodepoints", menu: String::new(), item: None, detail: String::new() });
+        return Vec::new();
+    }
+
+    let mut advances = vec![format!("\"{}\": {}", escape(shift), -TITLE_X)];
+    advances.extend(glyphs.iter().map(|g| format!("\"{}\": {}", escape(back(g)), g.back)));
+    let mut providers = vec![format!("    {{ \"type\": \"space\", \"advances\": {{ {} }} }}", advances.join(", "))];
+    providers.extend(glyphs.iter().map(|g| {
+        format!(
+            "    {{ \"type\": \"bitmap\", \"file\": \"{}:font/gui_{}.png\", \"ascent\": {GLYPH_ASCENT}, \"height\": {}, \"chars\": [\"{}\"] }}",
+            settings.namespace,
+            g.index,
+            g.height,
+            escape(image(g))
+        )
+    }));
+    let font = format!("{{\n  \"providers\": [\n{}\n  ]\n}}\n", providers.join(",\n"));
+    let description = if settings.name.is_empty() { "UI White".to_string() } else { format!("{} · UI White", settings.name) };
+    let mcmeta = format!(
+        "{{\n  \"pack\": {{\n    \"pack_format\": {},\n    \"description\": {}\n  }}\n}}\n",
+        pack_format(&settings.mc_version),
+        json_string(&description)
+    );
+
+    pack.zip_name = "resourcepack.zip";
+    pack.files.push(("pack.mcmeta".into(), mcmeta.into_bytes()));
+    pack.files.push(("assets/minecraft/font/default.json".into(), font.into_bytes()));
+    for g in glyphs {
+        pack.files.push((format!("assets/{}/textures/font/gui_{}.png", settings.namespace, g.index), g.png.clone()));
+    }
+
+    let ch = |cp: u32| char::from_u32(cp).unwrap_or(' ');
+    glyphs.iter().map(|g| format!("{}{}{}", ch(shift), ch(image(g)), ch(back(g)))).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tests::{image, menu, settings};
+    use crate::{build, Delivery, Texture};
+
+    #[test]
+    fn pack_formats() {
+        for (version, format) in [("1.20.1", 15), ("1.20.4", 22), ("1.20.6", 32), ("1.21.1", 34), ("1.21.4", 46), ("1.21.8", 64), ("1.22", 64), ("1.21", 34)] {
+            assert_eq!(pack_format(version), format, "{version}");
+        }
+    }
+
+    #[test]
+    fn builds_font_titles_and_files() {
+        let (full, trimmed) = (image(176, 166, 176), image(200, 100, 150));
+        let textures = [
+            Texture { name: "Chest", width: 176, height: 166, rgba: &full },
+            Texture { name: "Wide", width: 200, height: 100, rgba: &trimmed },
+        ];
+        let menus = [menu("a", Some("Chest")), menu("b", Some("Wide")), menu("c", Some("Chest")), menu("d", None)];
+        let pack = build(Delivery::Vanilla, &settings(), &menus, &textures);
+
+        assert!(pack.warnings.is_empty() && pack.configs.is_empty());
+        assert_eq!(pack.zip_name, "resourcepack.zip");
+        let paths: Vec<&str> = pack.files.iter().map(|f| f.0.as_str()).collect();
+        assert_eq!(paths, ["pack.mcmeta", "assets/minecraft/font/default.json", "assets/daily/textures/font/gui_1.png", "assets/daily/textures/font/gui_2.png"]);
+        assert_eq!(
+            String::from_utf8_lossy(&pack.files[0].1),
+            "{\n  \"pack\": {\n    \"pack_format\": 46,\n    \"description\": \"Daily \\\"Gifts\\\" · UI White\"\n  }\n}\n"
+        );
+        // 176 visible columns → back by 8 − 177; 150 visible of 200 → back by 8 − 151.
+        assert_eq!(
+            String::from_utf8_lossy(&pack.files[1].1),
+            "{\n  \"providers\": [\n\
+             \x20   { \"type\": \"space\", \"advances\": { \"\\uE000\": -8, \"\\uE002\": -169, \"\\uE004\": -143 } },\n\
+             \x20   { \"type\": \"bitmap\", \"file\": \"daily:font/gui_1.png\", \"ascent\": 13, \"height\": 166, \"chars\": [\"\\uE001\"] },\n\
+             \x20   { \"type\": \"bitmap\", \"file\": \"daily:font/gui_2.png\", \"ascent\": 13, \"height\": 100, \"chars\": [\"\\uE003\"] }\n\
+             \x20 ]\n}\n"
+        );
+        assert_eq!(pack.titles["a"], "&f\u{E000}\u{E001}\u{E002}&r&8Shop");
+        assert_eq!(pack.titles["b"], "&f\u{E000}\u{E003}\u{E004}&r&8Shop");
+        assert_eq!(pack.titles["c"], pack.titles["a"]);
+        assert!(!pack.titles.contains_key("d"));
+
+        let (w, h, pixels) = nx_pixel::decode_png(&pack.files[2].1).unwrap();
+        assert_eq!((w, h, pixels), (176, 166, full));
+        assert!(pack.zip().unwrap().starts_with(b"PK"));
+    }
+
+    #[test]
+    fn running_out_of_characters_is_reported() {
+        let full = image(20, 20, 20);
+        let textures = [Texture { name: "bg", width: 20, height: 20, rgba: &full }];
+        let mut s = settings();
+        s.codepoint_start = LAST_CODEPOINT - 1;
+        let pack = build(Delivery::Vanilla, &s, &[menu("a", Some("bg"))], &textures);
+        assert_eq!(pack.warnings[0].code, "outOfCodepoints");
+        assert!(pack.files.is_empty() && pack.titles.is_empty());
+    }
+}

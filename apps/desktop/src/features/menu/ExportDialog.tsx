@@ -4,15 +4,26 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import type { ExportResult } from "@/features/pixel/engine";
+import { DELIVERIES, type Delivery, type ExportResult } from "@/features/pixel/engine";
 import { api, errorText, isDesktop } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
 
 /** Where exported files land inside the project folder. */
 export const EXPORT_DIR = "export/deluxemenus";
-const PACK_FILE = "resourcepack.zip";
 
-export function ExportDialog({ project, result, onClose }: { project: string; result: ExportResult | null; onClose(): void }) {
+export function ExportDialog({
+  project,
+  result,
+  delivery,
+  onDelivery,
+  onClose,
+}: {
+  project: string;
+  result: ExportResult | null;
+  delivery: Delivery;
+  onDelivery(delivery: Delivery): void;
+  onClose(): void;
+}) {
   const { t } = useTranslation();
   const [index, setIndex] = useState(0);
   if (!result || result.files.length === 0) return null;
@@ -27,7 +38,7 @@ export function ExportDialog({ project, result, onClose }: { project: string; re
   const downloadPack = async () => {
     if (!result.pack) return;
     try {
-      const saved = await api.exportFile(PACK_FILE, result.pack);
+      const saved = await api.exportFile(result.packName, result.pack);
       if (saved) toast.success(t("pixel.exported", { path: saved }));
     } catch (e) {
       toast.error(errorText(e));
@@ -38,7 +49,7 @@ export function ExportDialog({ project, result, onClose }: { project: string; re
     try {
       const encoder = new TextEncoder();
       for (const f of result.files) await api.writeFile(project, `${EXPORT_DIR}/${f.path}`, encoder.encode(f.content));
-      if (result.pack) await api.writeFile(project, `${EXPORT_DIR}/${PACK_FILE}`, result.pack);
+      if (result.pack) await api.writeFile(project, `${EXPORT_DIR}/${result.packName}`, result.pack);
       toast.success(t("menu.exportSaved", { count: result.files.length + (result.pack ? 1 : 0), dir: EXPORT_DIR }));
       onClose();
     } catch (e) {
@@ -53,6 +64,24 @@ export function ExportDialog({ project, result, onClose }: { project: string; re
           <DialogTitle>{t("menu.exportTitle")}</DialogTitle>
           <DialogDescription>{t("menu.exportHint")}</DialogDescription>
         </DialogHeader>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="mr-1 text-xs text-muted-foreground">{t("menu.delivery")}</span>
+          {DELIVERIES.map((d) => (
+            <button
+              key={d}
+              type="button"
+              aria-pressed={d === delivery}
+              onClick={() => d !== delivery && onDelivery(d)}
+              className={cn(
+                "h-7 rounded-md border px-2.5 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                d === delivery ? "border-primary bg-primary/15" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+              )}
+            >
+              {t(`menu.deliveries.${d}`)}
+            </button>
+          ))}
+        </div>
 
         {result.warnings.length > 0 && (
           <ul className="max-h-28 overflow-y-auto rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs">
@@ -108,12 +137,12 @@ export function ExportDialog({ project, result, onClose }: { project: string; re
           <div className="grid gap-2 rounded-md border p-3">
             <div className="flex items-center gap-3">
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium">{t("menu.pack")}</p>
-                <p className="text-xs text-muted-foreground">{t("menu.packHint")}</p>
+                <p className="text-sm font-medium">{t(`menu.pack.${delivery}`)}</p>
+                <p className="text-xs text-muted-foreground">{t(`menu.packHint.${delivery}`)}</p>
               </div>
               <Button variant="outline" size="sm" onClick={() => void downloadPack()}>
                 <PackageOpen data-icon="inline-start" />
-                {PACK_FILE} · {Math.max(1, Math.round(result.pack.length / 1024))} KiB
+                {result.packName} · {Math.max(1, Math.round(result.pack.length / 1024))} KiB
               </Button>
             </div>
             <ul className="grid gap-1">
