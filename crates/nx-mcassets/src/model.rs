@@ -87,11 +87,20 @@ pub struct Layer {
     pub tints: Vec<Option<[u8; 3]>>,
 }
 
+/// A part the game draws in code.
+pub struct Special {
+    /// Model that supplies the inventory transform and a particle texture.
+    pub base: String,
+    /// `chest`, `head`, `bed`, …
+    pub kind: String,
+    /// What tells one of a kind from another: a texture, a mob, a colour.
+    pub arg: String,
+}
+
 #[derive(Default)]
 pub struct Look {
     pub layers: Vec<Layer>,
-    /// Base model of a part the game draws in code.
-    pub special: Option<String>,
+    pub special: Option<Special>,
 }
 
 /// `minecraft:block/stone` → (`minecraft`, `block/stone`).
@@ -245,7 +254,14 @@ impl<'a> Assets<'a> {
                 let first = v.get("entries").and_then(Value::as_array).and_then(|e| e.first()).and_then(|e| e.get("model"));
                 next(self, v.get("fallback").or(first));
             }
-            "special" => look.special = v.get("base").and_then(Value::as_str).map(str::to_string),
+            "special" => {
+                let text = |v: Option<&Value>| v.and_then(Value::as_str).map(|s| split(s).1.to_string());
+                let inner = v.get("model");
+                let arg = ["texture", "kind", "color"].iter().find_map(|key| text(inner.and_then(|m| m.get(*key))));
+                if let (Some(base), Some(kind)) = (v.get("base").and_then(Value::as_str), text(inner.and_then(|m| m.get("type")))) {
+                    look.special = Some(Special { base: base.to_string(), kind, arg: arg.unwrap_or_default() });
+                }
+            }
             _ => {}
         }
     }
@@ -274,7 +290,10 @@ impl<'a> Assets<'a> {
             _ if id.starts_with("leather_") => Some(rgb(0xA06540)),
             _ => None,
         };
-        Look { layers: vec![Layer { model: format!("minecraft:item/{id}"), tints: vec![tint] }], special: None }
+        match crate::special::legacy(id) {
+            Some(special) => Look { layers: Vec::new(), special: Some(special) },
+            None => Look { layers: vec![Layer { model: format!("minecraft:item/{id}"), tints: vec![tint] }], special: None },
+        }
     }
 
     /// Loads a model and folds its parents in; the child's values win.

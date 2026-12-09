@@ -5,13 +5,14 @@
 //! the user's own copy of the game. Icons are drawn from the same model and
 //! texture files the game uses.
 //!
-//! Not drawn faithfully yet: models the game renders in code (chests, beds,
-//! banners, heads, shields, …). They get a block with the model's particle
-//! texture and are marked [`Item::approx`].
+//! Models the game renders in code are rebuilt by hand for chests, heads,
+//! shulker boxes and beds. The rest (banners, shields, the dragon head, …) get a
+//! block with the model's particle texture and are marked [`Item::approx`].
 
 mod jar;
 mod model;
 mod render;
+mod special;
 
 pub use jar::Jar;
 
@@ -90,9 +91,12 @@ fn draw(assets: &mut Assets, look: &Look, size: u32) -> Option<(Canvas, bool)> {
         let tint = |index: i32| usize::try_from(index).ok().and_then(|i| layer.tints.get(i).copied().flatten());
         canvas.solid(&model.elements, &model.gui, !model.front_lit, |key| assets.texture(model.texture(key)?), tint);
     }
-    if let Some(mut model) = look.special.as_deref().and_then(|base| assets.model(base)) {
-        if model.stand_in() {
-            approx = true;
+    if let Some(special) = &look.special {
+        if let Some(mut model) = assets.model(&special.base) {
+            match special::build(assets, special) {
+                Some(elements) => model.elements = elements,
+                None => approx = model.stand_in(),
+            }
             canvas.solid(&model.elements, &model.gui, true, |key| assets.texture(model.texture(key)?), |_| None);
         }
     }
@@ -259,7 +263,7 @@ mod tests {
         let approx: Vec<&str> = atlas.items.iter().filter(|i| i.approx).map(|i| i.id.as_str()).collect();
         println!("{} · {} items in {:?} · {}×{}", atlas.version, atlas.items.len(), started.elapsed(), atlas.width, atlas.height);
         println!("{} stand-ins: {}", approx.len(), approx.join(" "));
-        for id in ["stone", "grass_block", "diamond_sword", "furnace", "oak_stairs", "chest"] {
+        for id in ["chest", "ender_chest", "player_head", "zombie_head", "creeper_head", "piglin_head", "red_shulker_box", "red_bed", "furnace"] {
             println!("{id}: #{:?}", atlas.items.iter().position(|i| i.id == id));
         }
         if let Ok(out) = std::env::var("NX_TEST_OUT") {
