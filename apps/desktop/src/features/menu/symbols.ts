@@ -20,11 +20,32 @@ export interface SymbolSprite {
  * when other icons come and go.
  */
 export async function loadSymbols(project: ProjectInfo): Promise<SymbolSprite[]> {
+  const { names, map } = await assignSymbols(project);
+  const loaded = await Promise.all(
+    names
+      .filter((name) => map[name] !== undefined)
+      .map((name) =>
+        api.readFile(project.path, `${ICONS_DIR}/${name}.nxs`).then(
+          (nxs) => ({ name, nxs, codepoint: map[name] }),
+          () => null,
+        ),
+      ),
+  );
+  return loaded.filter((s) => s !== null);
+}
+
+/** The character of every icon, handed out the same way as in `loadSymbols`, without reading the icons. */
+export async function symbolCodes(project: ProjectInfo): Promise<Record<string, number>> {
+  const { names, map } = await assignSymbols(project);
+  return Object.fromEntries(names.filter((n) => map[n] !== undefined).map((n) => [n, map[n]]));
+}
+
+async function assignSymbols(project: ProjectInfo): Promise<{ names: string[]; map: Record<string, number> }> {
   const names = (await api.listFiles(project.path, ICONS_DIR).catch(() => []))
     .filter((f) => f.name.toLowerCase().endsWith(".nxs"))
     .map((f) => f.name.replace(/\.nxs$/i, ""))
     .sort();
-  if (names.length === 0) return [];
+  if (names.length === 0) return { names, map: {} };
 
   const saved = await api.readFile(project.path, SYMBOLS_FILE).then(
     (bytes) => JSON.parse(new TextDecoder().decode(bytes)) as Record<string, number>,
@@ -45,16 +66,5 @@ export async function loadSymbols(project: ProjectInfo): Promise<SymbolSprite[]>
     changed = true;
   }
   if (changed) await api.writeFile(project.path, SYMBOLS_FILE, new TextEncoder().encode(`${JSON.stringify(map, null, 2)}\n`));
-
-  const loaded = await Promise.all(
-    names
-      .filter((name) => map[name] !== undefined)
-      .map((name) =>
-        api.readFile(project.path, `${ICONS_DIR}/${name}.nxs`).then(
-          (nxs) => ({ name, nxs, codepoint: map[name] }),
-          () => null,
-        ),
-      ),
-  );
-  return loaded.filter((s) => s !== null);
+  return { names, map };
 }

@@ -104,7 +104,7 @@ export function Workspace({ project }: { project: ProjectInfo }) {
       <footer className="flex h-7 items-center gap-3 border-t px-3 font-mono text-[11px] text-muted-foreground">
         <span>MC {manifest.mcVersion}</span>
         <span>{manifest.namespace}</span>
-        <span>{codepoint}</span>
+        <span title={t("workspace.codepointStart")}>{codepoint}</span>
         <span className="flex-1 truncate text-right" title={project.path}>
           {project.path}
         </span>

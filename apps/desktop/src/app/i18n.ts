@@ -42,6 +42,7 @@ const ru = {
     layers: "Слои",
     inspector: "Инспектор",
     soonTitle: "Раздел в разработке",
+    codepointStart: "Первый символ проекта: с него начинаются фоны меню, иконки идут с +0x800",
     soon: {
       textures: "Пиксельный редактор текстур появится на этапе 1.",
       icons: "Редактор иконок появится на этапе 1.",
@@ -205,6 +206,7 @@ const ru = {
     emptyTitle: { textures: "Текстур пока нет", icons: "Иконок пока нет" },
     emptyText: "Создайте новый холст или перетащите сюда PNG-файл.",
     saved: "сохранено",
+    symbolCode: "Символ этой иконки в шрифте ресурспака",
     unsaved: "сохранение…",
     errors: {
       badSize: "Размер холста должен быть от 1 до 4096 пикселей",
@@ -425,6 +427,7 @@ const en: typeof ru = {
     layers: "Layers",
     inspector: "Inspector",
     soonTitle: "Under construction",
+    codepointStart: "The project's first character: menu backgrounds start here, icons at +0x800",
     soon: {
       textures: "The pixel texture editor arrives in stage 1.",
       icons: "The icon editor arrives in stage 1.",
@@ -588,6 +591,7 @@ const en: typeof ru = {
     emptyTitle: { textures: "No textures yet", icons: "No icons yet" },
     emptyText: "Create a new canvas or drop a PNG file here.",
     saved: "saved",
+    symbolCode: "This icon's character in the resource pack font",
     unsaved: "saving…",
     errors: {
       badSize: "Canvas size must be between 1 and 4096 pixels",

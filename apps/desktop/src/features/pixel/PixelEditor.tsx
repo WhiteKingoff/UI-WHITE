@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { formatHotkey } from "@/app/commands";
+import { symbolCodes } from "@/features/menu/symbols";
 import { titleForTexture } from "@/features/menu/title";
 import { api, errorText, type FileEntry, type ProjectInfo } from "@/lib/ipc";
 import { CanvasView } from "./CanvasView";
@@ -27,11 +28,36 @@ import { ToolRail } from "./ToolRail";
 
 const isMac = navigator.platform.toLowerCase().includes("mac");
 
-function StatusStrip({ name }: { name: string }) {
+/** `U+E800` */
+const codeLabel = (code: number) => `U+${code.toString(16).toUpperCase().padStart(4, "0")}`;
+
+/** The character an icon gets in the pack font, once it is saved. */
+function useSymbolCode(project: ProjectInfo, kind: SpriteKind, name: string, unsaved: boolean): number | null {
+  const [code, setCode] = useState<number | null>(null);
+  useEffect(() => {
+    if (kind !== "icons") {
+      setCode(null);
+      return;
+    }
+    let cancelled = false;
+    // A fresh icon gets its character once it is on disk, so ask again after each save.
+    symbolCodes(project).then(
+      (codes) => !cancelled && setCode(codes[name] ?? null),
+      () => !cancelled && setCode(null),
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [project, kind, name, unsaved]);
+  return code;
+}
+
+function StatusStrip({ project, kind, name }: { project: ProjectInfo; kind: SpriteKind; name: string }) {
   const { t } = useTranslation();
   const doc = usePixel((s) => s.doc);
   const hover = usePixel((s) => s.hover);
   const unsaved = usePixel((s) => s.unsaved);
+  const code = useSymbolCode(project, kind, name, unsaved);
   if (!doc) return null;
   return (
     <div className="pointer-events-none absolute bottom-2 left-2 flex items-center gap-3 rounded-md border bg-card/90 px-2 py-1 font-mono text-[11px] text-muted-foreground backdrop-blur">
@@ -39,6 +65,11 @@ function StatusStrip({ name }: { name: string }) {
       <span>
         {doc.width} × {doc.height}
       </span>
+      {code !== null && (
+        <span className="text-primary" title={t("pixel.symbolCode")}>
+          {codeLabel(code)}
+        </span>
+      )}
       <span className="w-16">{hover ? `${hover[0]}, ${hover[1]}` : "—"}</span>
       <span>{unsaved ? t("pixel.unsaved") : t("pixel.saved")}</span>
     </div>
@@ -318,7 +349,7 @@ export function PixelEditor({ project, kind }: { project: ProjectInfo; kind: Spr
                 <CanvasView editor={editor} />
                 <SelectionOverlay editor={editor} />
                 <TextOverlay editor={editor} />
-                <StatusStrip name={editor.name} />
+                <StatusStrip project={project} kind={kind} name={editor.name} />
                 <ZoomStrip editor={editor} />
               </div>
             </>
