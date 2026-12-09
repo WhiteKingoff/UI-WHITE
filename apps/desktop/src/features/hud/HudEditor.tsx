@@ -1,4 +1,4 @@
-import { FileOutput, Image, MonitorSmartphone, Plus, Redo2, RectangleHorizontal, Trash2, Type, Undo2 } from "lucide-react";
+import { FileOutput, Image, MonitorSmartphone, Play, Plus, Redo2, RectangleHorizontal, Trash2, Type, Undo2, UserRound } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils";
 import { guiSize, HudCanvas, type SpriteImage, spriteKey } from "./HudCanvas";
 import { HudExportDialog } from "./HudExportDialog";
 import { HudInspector } from "./HudInspector";
-import { type Hud, type HudKind, HUDS_DIR, maxGuiScale, newElement, newHud, parseHud, SCREENS, serializeHud, type SpriteKind, updateElement } from "./model";
+import { type Hud, HUD_KINDS, type HudKind, HUDS_DIR, maxGuiScale, newElement, newHud, newPopup, parseHud, POPUP_TRIGGERS, type PopupTrigger, SCREENS, serializeHud, type SpriteKind, updateElement } from "./model";
 
 const SAVE_DELAY_MS = 600;
 const HISTORY_LIMIT = 100;
@@ -25,7 +25,7 @@ const isMac = navigator.platform.toLowerCase().includes("mac");
 const hudPath = (id: string) => `${HUDS_DIR}/${id}.json`;
 const stem = (file: string) => file.replace(/\.[^.]+$/, "");
 const SPRITE_DIRS: Record<SpriteKind, string> = { texture: "sprites/textures", icon: "sprites/icons" };
-const KIND_ICONS: Record<HudKind, typeof Image> = { image: Image, text: Type, bar: RectangleHorizontal };
+const KIND_ICONS: Record<HudKind, typeof Image> = { image: Image, text: Type, bar: RectangleHorizontal, head: UserRound };
 
 function NewHudDialog({ open, taken, onOpenChange, onCreate }: { open: boolean; taken: string[]; onOpenChange(open: boolean): void; onCreate(id: string): void }) {
   const { t } = useTranslation();
@@ -88,6 +88,7 @@ export function HudEditor({ project }: { project: ProjectInfo }) {
   const [shown, setShown] = useState(0.7);
   const [plugin, setPlugin] = useState<HudPlugin>(() => HUD_PLUGINS.find((p) => project.manifest.targets.includes(p)) ?? "betterhud");
   const [exported, setExported] = useState<HudExportResult | null>(null);
+  const [playing, setPlaying] = useState<{ seconds: number; run: number } | null>(null);
   const player = useMemo(defaultPlayer, []);
   const worldUrl = useMemo(() => drawWorld(world), [world]);
 
@@ -264,6 +265,7 @@ export function HudEditor({ project }: { project: ProjectInfo }) {
     if (!hud) return;
     // New elements start in the middle of the screen, where they are easy to find.
     const placed = { ...newElement(hud, kind), x: kind === "text" ? 0 : -8, y: -8 };
+    setPlaying(null);
     commit({ ...hud, elements: [...hud.elements, placed] });
     setSelected(placed.id);
   };
@@ -313,6 +315,14 @@ export function HudEditor({ project }: { project: ProjectInfo }) {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [travel, flush, commit, selected]);
+
+  // A played popup ends by itself; switching HUDs stops it.
+  useEffect(() => {
+    if (!playing) return;
+    const timer = window.setTimeout(() => setPlaying(null), playing.seconds * 1000 + 50);
+    return () => window.clearTimeout(timer);
+  }, [playing]);
+  useEffect(() => setPlaying(null), [hud?.id]);
 
   useEffect(() => {
     if (!confirmDelete) return;
@@ -398,7 +408,7 @@ export function HudEditor({ project }: { project: ProjectInfo }) {
                 <Redo2 />
               </IconButton>
               <div className="mx-1 h-5 w-px bg-border" />
-              {(["image", "text", "bar"] as const).map((kind) => {
+              {HUD_KINDS.map((kind) => {
                 const Icon = KIND_ICONS[kind];
                 return (
                   <Button key={kind} size="sm" variant="ghost" className="h-8" onClick={() => add(kind)}>
@@ -408,8 +418,21 @@ export function HudEditor({ project }: { project: ProjectInfo }) {
                 );
               })}
               <span className="ml-2 truncate font-mono text-xs text-muted-foreground">
-                {hud.id} · {saved ? t("pixel.saved") : t("pixel.unsaved")}
+                {hud.id} · {hud.popup ? `${t("hud.popup.badge")} · ` : ""}
+                {saved ? t("pixel.saved") : t("pixel.unsaved")}
               </span>
+              {hud.popup && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="ml-2 h-7"
+                  disabled={!(hud.popup.seconds > 0)}
+                  onClick={() => setPlaying({ seconds: hud.popup?.seconds ?? 3, run: Date.now() })}
+                >
+                  <Play data-icon="inline-start" />
+                  {t("hud.popup.play")}
+                </Button>
+              )}
               <div className="flex-1" />
               <Button size="sm" onClick={() => void runExport()}>
                 <FileOutput data-icon="inline-start" />
@@ -469,6 +492,7 @@ export function HudEditor({ project }: { project: ProjectInfo }) {
                 shown={shown}
                 player={player}
                 selected={selected}
+                playing={playing}
                 onSelect={setSelected}
                 onMove={(id, x, y) => commit(updateElement(hud, id, { x, y }))}
               />
@@ -515,9 +539,62 @@ export function HudEditor({ project }: { project: ProjectInfo }) {
               }}
             />
           ) : (
-            <div className="grid gap-2 p-3 text-sm">
-              <p className="font-medium">{t("hud.howTitle")}</p>
-              <p className="text-xs leading-relaxed text-muted-foreground">{t("hud.how")}</p>
+            <div className="grid gap-4 p-3 text-sm">
+              <div className="grid gap-2">
+                <span className="text-xs font-medium text-muted-foreground uppercase">{t("hud.popup.title")}</span>
+                <div className="grid grid-cols-2 gap-1" role="group" aria-label={t("hud.popup.title")}>
+                  {([false, true] as const).map((isPopup) => (
+                    <button
+                      key={String(isPopup)}
+                      type="button"
+                      aria-pressed={Boolean(hud.popup) === isPopup}
+                      className={cn(segmented, "h-8", on(Boolean(hud.popup) === isPopup))}
+                      onClick={() => commit({ ...hud, popup: isPopup ? (hud.popup ?? newPopup()) : null })}
+                    >
+                      {isPopup ? t("hud.popup.popup") : t("hud.popup.always")}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-[11px] leading-snug text-muted-foreground">{hud.popup ? t("hud.popup.popupHint") : t("hud.popup.alwaysHint")}</p>
+                {hud.popup && (
+                  <>
+                    <label className="grid gap-1">
+                      <span className="text-xs text-muted-foreground">{t("hud.popup.trigger")}</span>
+                      <select
+                        className="h-8 w-full rounded-md border bg-background px-1.5 text-sm"
+                        value={hud.popup.trigger}
+                        onChange={(e) => hud.popup && commit({ ...hud, popup: { ...hud.popup, trigger: e.target.value as PopupTrigger } })}
+                      >
+                        {POPUP_TRIGGERS.map((trigger) => (
+                          <option key={trigger} value={trigger}>
+                            {t(`hud.popup.triggers.${trigger}`)}
+                          </option>
+                        ))}
+                      </select>
+                      <span className="text-[11px] leading-snug text-muted-foreground">{t(`hud.popup.triggerHints.${hud.popup.trigger}`, { id: `${project.manifest.namespace}_${hud.id}` })}</span>
+                    </label>
+                    <label className="grid gap-1">
+                      <span className="text-xs text-muted-foreground">{t("hud.popup.seconds")}</span>
+                      <Input
+                        type="number"
+                        className="h-8"
+                        min={0.5}
+                        max={600}
+                        step={0.5}
+                        value={hud.popup.seconds}
+                        onChange={(e) => {
+                          const seconds = Number(e.target.value);
+                          if (hud.popup && e.target.value.trim() !== "" && Number.isFinite(seconds)) commit({ ...hud, popup: { ...hud.popup, seconds: Math.min(600, Math.max(0.5, seconds)) } });
+                        }}
+                      />
+                    </label>
+                  </>
+                )}
+              </div>
+              <div className="grid gap-2">
+                <p className="font-medium">{t("hud.howTitle")}</p>
+                <p className="text-xs leading-relaxed text-muted-foreground">{t("hud.how")}</p>
+              </div>
             </div>
           ))}
       </aside>

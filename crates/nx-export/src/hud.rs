@@ -7,7 +7,7 @@
 
 use crate::yaml::Yaml;
 use crate::ExportFile;
-use nx_ir::hud::{validate, Align, BarSource, Hud, HudElement, HudKind, Side, SpriteKind, SpriteRef};
+use nx_ir::hud::{validate, Align, BarSource, Hud, HudElement, HudKind, PopupTrigger, Side, SpriteKind, SpriteRef};
 use nx_ir::{Compare, Condition, ConditionKind, Warning};
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -191,6 +191,9 @@ fn bh_builtin(name: &str) -> Option<&'static str> {
         "player_armor" => "armor",
         "player_world" => "world",
         "player_gamemode" => "gamemode",
+        // What a popup raised by a hit or a kill reads about that mob.
+        "entity_health" => "entity_health",
+        "entity_max_health" => "entity_max_health",
         _ => return None,
     })
 }
@@ -265,6 +268,9 @@ fn better_hud(out: &mut HudExport, files: &mut Files, ns: &str, hud: &Hud) {
     images.comment(HEADER);
     let mut layouts = Yaml::new();
     layouts.comment(HEADER);
+    let mut heads = Yaml::new();
+    heads.comment(HEADER);
+    let mut has_heads = false;
     let mut texts = false;
 
     for e in &hud.elements {
@@ -330,6 +336,11 @@ fn better_hud(out: &mut HudExport, files: &mut Files, ns: &str, hud: &Hud) {
                 });
             }
             HudKind::Text => texts = true,
+            HudKind::Head => {
+                has_heads = true;
+                // A face is 8 skin pixels across; `pixel` is how many screen pixels each takes.
+                heads.map(&k, |y| y.raw("pixel", (e.scale.round() as i64).clamp(1, 16)));
+            }
         }
 
         // The layout: what is drawn and when.
@@ -366,6 +377,20 @@ fn better_hud(out: &mut HudExport, files: &mut Files, ns: &str, hud: &Hud) {
                     }
                     y.map(&n.to_string(), |y| entry(y, &k, e.layer + 1));
                 }),
+                HudKind::Head => y.map("heads", |y| {
+                    y.map("1", |y| {
+                        y.string("name", &k);
+                        y.raw("x", 0);
+                        y.raw("y", 0);
+                        if e.layer != 0 {
+                            y.raw("layer", e.layer);
+                        }
+                        // Without `follow` the face is the player's own.
+                        if let Some(name) = lone_placeholder(&e.skin) {
+                            y.string("follow", &bh_value(name, false));
+                        }
+                    });
+                }),
                 HudKind::Text => y.map("texts", |y| {
                     y.map("1", |y| {
                         entry(y, &font, e.layer);
@@ -395,8 +420,25 @@ fn better_hud(out: &mut HudExport, files: &mut Files, ns: &str, hud: &Hud) {
     let id = format!("{ns}_{}", hud.id);
     let mut huds = Yaml::new();
     huds.comment(HEADER);
-    huds.comment(&format!("Show it to everyone: add `{id}` to default-hud in config.yml, or /hud hud add <player> {id}; then /hud reload."));
+    match &hud.popup {
+        None => huds.comment(&format!("Show it to everyone: add `{id}` to default-hud in config.yml, or /hud hud add <player> {id}; then /hud reload.")),
+        Some(p) if p.trigger == PopupTrigger::Command => huds.comment(&format!("Show it with /hud popup show <player> {id} (from a menu, a script or the console).")),
+        Some(_) => huds.comment("It shows by itself on the trigger below; /hud popup show <player> also works."),
+    }
     huds.map(&id, |y| {
+        if let Some(p) = &hud.popup {
+            y.raw("duration", ((p.seconds * 20.0).round() as i64).max(1));
+            // A new trigger restarts the popup instead of stacking a second copy.
+            y.raw("unique", true);
+            let class = match p.trigger {
+                PopupTrigger::Command => None,
+                PopupTrigger::Attack => Some("entity_attack"),
+                PopupTrigger::Kill => Some("entity_kill"),
+            };
+            if let Some(class) = class {
+                y.map("triggers", |y| y.map("1", |y| y.raw("class", class)));
+            }
+        }
         y.map("layouts", |y| {
             for (i, e) in hud.elements.iter().enumerate() {
                 y.map(&(i + 1).to_string(), |y| {
@@ -415,9 +457,13 @@ fn better_hud(out: &mut HudExport, files: &mut Files, ns: &str, hud: &Hud) {
     });
 
     let dir = "plugins/BetterHud";
-    out.files.push(ExportFile { path: format!("{dir}/huds/{id}.yml"), content: huds.finish() });
+    let folder = if hud.popup.is_some() { "popups" } else { "huds" };
+    out.files.push(ExportFile { path: format!("{dir}/{folder}/{id}.yml"), content: huds.finish() });
     out.files.push(ExportFile { path: format!("{dir}/layouts/{id}.yml"), content: layouts.finish() });
     out.files.push(ExportFile { path: format!("{dir}/images/{id}.yml"), content: images.finish() });
+    if has_heads {
+        out.files.push(ExportFile { path: format!("{dir}/heads/{id}.yml"), content: heads.finish() });
+    }
     if texts && !out.files.iter().any(|f| f.path.ends_with(&format!("/texts/{ns}.yml"))) {
         // The game's own font, so text looks like the rest of the screen.
         let mut y = Yaml::new();
@@ -462,6 +508,9 @@ fn mythic_hud(out: &mut HudExport, files: &mut Files, ns: &str, hud: &Hud) {
     let mut assets = Yaml::new();
     assets.comment(HEADER);
     let mut shown = Vec::new();
+    if hud.popup.is_some() {
+        out.warnings.push(Warning { code: "mythicPopup", menu: hud.id.clone(), item: None, detail: String::new() });
+    }
 
     for e in &hud.elements {
         let warn = |out: &mut HudExport, code: &'static str| out.warnings.push(Warning { code, menu: hud.id.clone(), item: Some(e.id.clone()), detail: String::new() });
@@ -470,6 +519,10 @@ fn mythic_hud(out: &mut HudExport, files: &mut Files, ns: &str, hud: &Hud) {
         }
         if e.kind == HudKind::Bar && e.source == BarSource::Placeholder {
             warn(out, "mythicBarPlaceholder");
+            continue;
+        }
+        if e.kind == HudKind::Head {
+            warn(out, "mythicHead");
             continue;
         }
         let conditions: Vec<String> = e
@@ -498,7 +551,7 @@ fn mythic_hud(out: &mut HudExport, files: &mut Files, ns: &str, hud: &Hud) {
         };
         assets.map(&asset(e), |y| {
             y.map("layers", |y| match e.kind {
-                HudKind::Image => y.map("image", |y| {
+                HudKind::Image | HudKind::Head => y.map("image", |y| {
                     y.map("texture", |y| y.string("path", &format!("{ns}/{}", sprite.clone().unwrap_or_default())));
                     common(y);
                 }),
@@ -661,6 +714,32 @@ mod tests {
         let codes: Vec<_> = out.warnings.iter().map(|w| w.code).collect();
         assert_eq!(codes, ["hudAnimation", "hudCondition", "hudUntested"]);
         assert!(out.assets.iter().all(|(p, _)| p.starts_with("plugins/MythicHUD/textures/srv/")));
+    }
+
+    #[test]
+    fn heads_and_popups_for_better_hud() {
+        let hud = Hud {
+            id: "hit".into(),
+            popup: Some(nx_ir::hud::Popup { seconds: 2.5, trigger: PopupTrigger::Attack }),
+            elements: vec![
+                HudElement { id: "me".into(), kind: HudKind::Head, scale: 2.0, ..HudElement::default() },
+                HudElement { id: "mate".into(), kind: HudKind::Head, skin: "%parties_member_1%".into(), layer: 2, ..HudElement::default() },
+                HudElement { id: "hp".into(), kind: HudKind::Text, text: "%entity_health%/%entity_max_health%".into(), ..HudElement::default() },
+            ],
+            ..Hud::default()
+        };
+        let out = export(HudTarget::BetterHud, "srv", &[hud.clone()], &[]);
+        let file = |end: &str| &out.files.iter().find(|f| f.path.ends_with(end)).unwrap().content;
+        assert!(out.files.iter().all(|f| !f.path.contains("/huds/")));
+        assert!(file("popups/srv_hit.yml").contains("srv_hit:\n  duration: 50\n  unique: true\n  triggers:\n    1:\n      class: entity_attack\n  layouts:\n"));
+        assert!(file("heads/srv_hit.yml").contains("srv_hit_me:\n  pixel: 2\nsrv_hit_mate:\n  pixel: 1\n"));
+        assert!(file("layouts/srv_hit.yml").contains("srv_hit_me:\n  heads:\n    1:\n      name: 'srv_hit_me'\n      x: 0\n      y: 0\nsrv_hit_mate:"));
+        assert!(file("layouts/srv_hit.yml").contains("      layer: 2\n      follow: 'papi:parties_member_1'\n"));
+        assert!(file("layouts/srv_hit.yml").contains("pattern: '[entity_health]/[entity_max_health]'"));
+
+        let out = export(HudTarget::MythicHud, "srv", &[hud], &[]);
+        let codes: Vec<_> = out.warnings.iter().map(|w| w.code).collect();
+        assert_eq!(codes, ["mythicPopup", "mythicHead", "mythicHead", "hudUntested"]);
     }
 
     #[test]

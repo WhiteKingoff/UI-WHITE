@@ -15,12 +15,42 @@ pub struct Hud {
     pub schema_version: u32,
     pub id: String,
     pub elements: Vec<HudElement>,
+    /// Set when the HUD shows for a while on an event instead of staying on screen.
+    pub popup: Option<Popup>,
 }
 
 impl Default for Hud {
     fn default() -> Self {
-        Self { schema_version: crate::SCHEMA_VERSION, id: String::new(), elements: Vec::new() }
+        Self { schema_version: crate::SCHEMA_VERSION, id: String::new(), elements: Vec::new(), popup: None }
     }
+}
+
+/// A HUD that appears for a while: a reward, a mob's health after a hit.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Popup {
+    /// How long it stays, in seconds.
+    pub seconds: f32,
+    pub trigger: PopupTrigger,
+}
+
+impl Default for Popup {
+    fn default() -> Self {
+        Self { seconds: 3.0, trigger: PopupTrigger::Command }
+    }
+}
+
+/// What brings a popup up.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum PopupTrigger {
+    /// Only a command does: from a menu click, a script, another plugin.
+    #[default]
+    Command,
+    /// The player hits a mob or another player.
+    Attack,
+    /// The player kills one.
+    Kill,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -31,6 +61,8 @@ pub enum HudKind {
     Text,
     /// A picture cut to show how full something is: health, mana, a placeholder.
     Bar,
+    /// A player's face, from their skin.
+    Head,
 }
 
 /// A sprite of the project.
@@ -113,6 +145,9 @@ pub struct HudElement {
     pub from: Side,
     /// How many steps a bar moves in; more is smoother and costs more glyphs.
     pub segments: u32,
+    /// Whose face a head shows: empty for the player looking at the HUD, or a
+    /// `%placeholder%` that gives a player's name (a party member, a target).
+    pub skin: String,
     /// All must hold for the element to show.
     pub conditions: Vec<Condition>,
 }
@@ -138,6 +173,7 @@ impl Default for HudElement {
             max: String::new(),
             from: Side::Left,
             segments: 20,
+            skin: String::new(),
             conditions: Vec::new(),
         }
     }
@@ -165,10 +201,22 @@ pub fn validate(hud: &Hud) -> Vec<crate::Warning> {
             HudKind::Bar if e.source == BarSource::Placeholder && (e.value.trim().is_empty() || e.max.trim().is_empty()) => {
                 warn("barNeedsValue", Some(e), String::new());
             }
+            HudKind::Head if !e.skin.trim().is_empty() && !is_lone_placeholder(&e.skin) => warn("headSkin", Some(e), e.skin.clone()),
             _ => {}
         }
     }
+    if let Some(p) = &hud.popup {
+        if !(p.seconds > 0.0) {
+            warn("popupDuration", None, String::new());
+        }
+    }
     out
+}
+
+/// `%name%` and nothing else.
+pub fn is_lone_placeholder(text: &str) -> bool {
+    let Some(inner) = text.trim().strip_prefix('%').and_then(|t| t.strip_suffix('%')) else { return false };
+    !inner.is_empty() && !inner.contains('%') && !inner.contains(char::is_whitespace)
 }
 
 #[cfg(test)]
@@ -189,5 +237,18 @@ mod tests {
         let el = |id: &str| HudElement { id: id.into(), kind: HudKind::Text, text: "x".into(), ..HudElement::default() };
         let hud = Hud { id: "Main HUD".into(), elements: vec![el("a"), el("a"), el("B c")], ..Hud::default() };
         assert_eq!(validate(&hud).iter().map(|w| w.code).collect::<Vec<_>>(), ["badHudId", "duplicateElement", "badElementId"]);
+    }
+
+    #[test]
+    fn heads_follow_a_placeholder_and_popups_need_time() {
+        let head = |skin: &str| HudElement { id: "h".into(), kind: HudKind::Head, skin: skin.into(), ..HudElement::default() };
+        let hud = Hud { id: "p".into(), elements: vec![head("")], popup: Some(Popup { seconds: 0.0, ..Popup::default() }), ..Hud::default() };
+        assert_eq!(validate(&hud).iter().map(|w| w.code).collect::<Vec<_>>(), ["popupDuration"]);
+        let hud = Hud { id: "p".into(), elements: vec![head("%party_1%")], ..Hud::default() };
+        assert!(validate(&hud).is_empty());
+        let hud = Hud { id: "p".into(), elements: vec![head("Notch")], ..Hud::default() };
+        assert_eq!(validate(&hud)[0].code, "headSkin");
+        let stored: Hud = serde_json::from_str(r#"{"id":"p","popup":{"trigger":"attack"}}"#).unwrap();
+        assert_eq!(stored.popup, Some(Popup { seconds: 3.0, trigger: PopupTrigger::Attack }));
     }
 }

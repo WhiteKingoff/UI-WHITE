@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { McText } from "@/features/menu/mctext";
 import { fill as fillText, type TestPlayer } from "@/features/menu/simulate";
 import { cn } from "@/lib/utils";
-import type { Hud, HudElement, Side, SpriteRef } from "./model";
+import { type Hud, type HudElement, isLonePlaceholder, type Side, type SpriteRef } from "./model";
 
 export interface SpriteImage {
   url: string;
@@ -31,6 +31,40 @@ function clip(from: Side, shown: number) {
     case "bottom":
       return `inset(${rest} 0 0 0)`;
   }
+}
+
+/**
+ * A made-up 8×8 face standing in for a skin: the real one is only known on the server.
+ * The player's own face and a followed player's differ in hair, so both read apart.
+ */
+const FACE = ["HHHHHHHH", "HHHHHHHH", "HSSSSSSH", "SSSSSSSS", "SWESSEWS", "SSSNNSSS", "SSMMMMSS", "SSSSSSSS"];
+const faces = new Map<string, string>();
+function faceUrl(followed: boolean) {
+  const key = followed ? "other" : "own";
+  const known = faces.get(key);
+  if (known) return known;
+  const colors: Record<string, string> = {
+    H: followed ? "#c9a64a" : "#3b2a1e",
+    S: followed ? "#e0b48f" : "#c68e68",
+    W: "#ffffff",
+    E: followed ? "#2f6b3a" : "#3a4f9a",
+    N: followed ? "#c49a7a" : "#a8735a",
+    M: "#6b3b2f",
+  };
+  const canvas = document.createElement("canvas");
+  canvas.width = 8;
+  canvas.height = 8;
+  const g = canvas.getContext("2d");
+  if (!g) return "";
+  FACE.forEach((row, y) => {
+    [...row].forEach((c, x) => {
+      g.fillStyle = colors[c];
+      g.fillRect(x, y, 1, 1);
+    });
+  });
+  const url = canvas.toDataURL();
+  faces.set(key, url);
+  return url;
 }
 
 /** The vanilla hotbar, hearts, food and experience: stand-ins drawn in CSS, to see what a HUD must avoid. */
@@ -85,6 +119,7 @@ export function HudCanvas({
   shown,
   player,
   selected,
+  playing,
   onSelect,
   onMove,
 }: {
@@ -98,6 +133,8 @@ export function HudCanvas({
   shown: number;
   player: TestPlayer;
   selected: string | null;
+  /** A popup being played: it fades in, stays its time and goes. A new `run` restarts it. */
+  playing: { seconds: number; run: number } | null;
   onSelect(id: string | null): void;
   /** The element's new offset, once a drag ends. */
   onMove(id: string, x: number, y: number): void;
@@ -138,6 +175,10 @@ export function HudCanvas({
           <McText text={fillText(e.text, player) || " "} fallback="#FFFFFF" />
         </span>
       );
+    }
+    if (e.kind === "head") {
+      const size = px(8 * Math.min(16, Math.max(1, Math.round(s))));
+      return <img src={faceUrl(isLonePlaceholder(e.skin))} alt="" draggable={false} className="pixelated block max-w-none" style={{ width: size, height: size }} />;
     }
     const img = e.sprite ? sprites.get(spriteKey(e.sprite)) : undefined;
     const bg = e.kind === "bar" && e.background ? sprites.get(spriteKey(e.background)) : undefined;
@@ -190,18 +231,32 @@ export function HudCanvas({
           </svg>
         )}
 
+        {playing && (
+          // How long the popup has left.
+          <div key={`bar${playing.run}`} className="pointer-events-none absolute inset-x-0 top-0 z-[100] h-1 bg-white/10">
+            <div className="h-full origin-left bg-orange-400" style={{ animation: `hud-popup-left ${playing.seconds}s linear forwards` }} />
+          </div>
+        )}
+        {playing && (
+          <style>{`@keyframes hud-popup-left{from{transform:scaleX(1)}to{transform:scaleX(0)}}@keyframes hud-popup{0%{opacity:0}6%{opacity:1}94%{opacity:1}100%{opacity:0}}`}</style>
+        )}
         {ordered.map((e) => {
           const at = placeOf(e, gui);
           const moving = drag?.id === e.id;
           return (
             <div
-              key={e.id}
+              key={playing ? `${e.id}:${playing.run}` : e.id}
               role="button"
               tabIndex={0}
               aria-label={e.id}
               aria-pressed={e.id === selected}
               className={cn("absolute cursor-move outline-none", e.id === selected ? "ring-2 ring-orange-400 ring-offset-1 ring-offset-black/40" : "hover:ring-1 hover:ring-white/60")}
-              style={{ left: px(at.x + (moving ? drag.dx : 0)), top: px(at.y + (moving ? drag.dy : 0)), zIndex: 10 + e.layer }}
+              style={{
+                left: px(at.x + (moving ? drag.dx : 0)),
+                top: px(at.y + (moving ? drag.dy : 0)),
+                zIndex: 10 + e.layer,
+                animation: playing ? `hud-popup ${playing.seconds}s linear forwards` : undefined,
+              }}
               onPointerDown={(ev) => {
                 ev.stopPropagation();
                 onSelect(e.id);

@@ -7,7 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ConditionList } from "@/features/menu/Inspector";
 import { newCondition } from "@/features/menu/model";
 import { cn } from "@/lib/utils";
-import { ALIGNS, ANCHORS, BAR_SOURCES, type HudElement, isValidElementId, SIDES, type SpriteKind, type SpriteRef } from "./model";
+import { ALIGNS, ANCHORS, BAR_SOURCES, type HudElement, isLonePlaceholder, isValidElementId, SIDES, type SpriteKind, type SpriteRef } from "./model";
 
 const selectClass = "h-8 w-full rounded-md border bg-background px-1.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
@@ -162,6 +162,17 @@ export function HudInspector({
         </Field>
       )}
 
+      {e.kind === "head" && (
+        <Field label={t("hud.skin")} hint={e.skin.trim() && !isLonePlaceholder(e.skin) ? t("hud.skinBad") : t("hud.skinHint")}>
+          <Input
+            className={cn("h-8 font-mono text-xs", e.skin.trim() && !isLonePlaceholder(e.skin) && "border-destructive")}
+            value={e.skin}
+            placeholder={t("hud.skinOwn")}
+            onChange={(ev) => onChange({ skin: ev.target.value })}
+          />
+        </Field>
+      )}
+
       {e.kind === "bar" && (
         <>
           <Field label={t("hud.barFull")}>
@@ -230,7 +241,11 @@ export function HudInspector({
           <NumberField label={t("hud.x")} value={e.x} min={-2000} max={2000} onChange={(x) => onChange({ x: Math.round(x) })} />
           <NumberField label={t("hud.y")} value={e.y} min={-2000} max={2000} onChange={(y) => onChange({ y: Math.round(y) })} />
           <NumberField label={t("hud.layer")} value={e.layer} min={-50} max={50} onChange={(layer) => onChange({ layer: Math.round(layer) })} />
-          <NumberField label={t("hud.scale")} value={e.scale} min={0.25} max={8} step={0.25} onChange={(scale) => onChange({ scale })} />
+          {e.kind === "head" ? (
+            <NumberField label={t("hud.headPixel")} value={e.scale} min={1} max={16} onChange={(scale) => onChange({ scale: Math.round(scale) })} />
+          ) : (
+            <NumberField label={t("hud.scale")} value={e.scale} min={0.25} max={8} step={0.25} onChange={(scale) => onChange({ scale })} />
+          )}
         </div>
       </div>
 

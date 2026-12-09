@@ -3,7 +3,7 @@ import type { Condition } from "@/features/menu/model";
 
 export const HUDS_DIR = "huds";
 
-export const HUD_KINDS = ["image", "text", "bar"] as const;
+export const HUD_KINDS = ["image", "text", "bar", "head"] as const;
 export type HudKind = (typeof HUD_KINDS)[number];
 
 export type SpriteKind = "texture" | "icon";
@@ -42,16 +42,33 @@ export interface HudElement {
   max: string;
   from: Side;
   segments: number;
+  /** Whose face a head shows: empty for the player looking at the HUD, or a `%placeholder%` giving a name. */
+  skin: string;
   conditions: Condition[];
 }
+
+export const POPUP_TRIGGERS = ["command", "attack", "kill"] as const;
+export type PopupTrigger = (typeof POPUP_TRIGGERS)[number];
+
+/** A HUD that shows for a while on an event instead of staying on screen. */
+export interface Popup {
+  seconds: number;
+  trigger: PopupTrigger;
+}
+
+export const newPopup = (): Popup => ({ seconds: 3, trigger: "command" });
 
 export interface Hud {
   schemaVersion: 1;
   id: string;
   elements: HudElement[];
+  popup: Popup | null;
 }
 
-export const newHud = (id: string): Hud => ({ schemaVersion: 1, id, elements: [] });
+export const newHud = (id: string): Hud => ({ schemaVersion: 1, id, elements: [], popup: null });
+
+/** `%name%` and nothing else, as heads need. */
+export const isLonePlaceholder = (text: string) => /^%[^%\s]+%$/.test(text.trim());
 
 export function newElement(hud: Hud, kind: HudKind): HudElement {
   let n = hud.elements.length + 1;
@@ -64,7 +81,8 @@ export function newElement(hud: Hud, kind: HudKind): HudElement {
     x: 0,
     y: 0,
     layer: 0,
-    scale: 1,
+    // A face is 8 skin pixels; at 2 it is as big as an item.
+    scale: kind === "head" ? 2 : 1,
     sprite: null,
     background: null,
     text: kind === "text" ? "&f%player_name%" : "",
@@ -75,6 +93,7 @@ export function newElement(hud: Hud, kind: HudKind): HudElement {
     max: "",
     from: "left",
     segments: 20,
+    skin: "",
     conditions: [],
   };
 }
@@ -86,6 +105,7 @@ export function normalizeHud(raw: Partial<Hud>, id: string): Hud {
     ...raw,
     id,
     schemaVersion: 1,
+    popup: raw.popup ? { ...newPopup(), ...raw.popup } : null,
     elements: (raw.elements ?? []).map((e, i) => ({ ...newElement(base, e.kind ?? "image"), ...e, id: e.id || `element_${i + 1}` })),
   };
 }
