@@ -76,11 +76,10 @@ impl Document {
     /// (`xs[x]`, `ys[y]`) of the old one, or leaving it empty.
     fn remap_canvas(&mut self, width: u32, height: u32, xs: &[Option<u32>], ys: &[Option<u32>]) {
         self.stroke_cancel();
-        let before: Vec<Vec<u8>> = self.layers.iter().map(|l| l.pixels.clone()).collect();
+        let (frames, current) = (self.frame_count(), self.frame());
+        let before: Vec<Vec<Vec<u8>>> = self.layers.iter().map(|l| (0..frames).map(|f| l.at(f, current).to_vec()).collect()).collect();
         let ow = self.width as usize;
-        let after: Vec<Vec<u8>> = before
-            .iter()
-            .map(|old| {
+        let remap = |old: &Vec<u8>| {
                 let mut out = vec![0u8; (width * height * 4) as usize];
                 for (y, sy) in ys.iter().enumerate() {
                     let Some(sy) = sy else { continue };
@@ -92,19 +91,22 @@ impl Document {
                     }
                 }
                 out
-            })
-            .collect();
+        };
+        let after: Vec<Vec<Vec<u8>>> = before.iter().map(|layer| layer.iter().map(remap).collect()).collect();
         let edit = Edit::Resize { from: (self.width, self.height), to: (width, height), before, after };
         self.apply(&edit, true);
         self.push_edit(edit);
     }
 
     /// Part of [`apply`](Self::apply): switches the canvas to one side of a resize.
-    pub(crate) fn set_canvas(&mut self, (width, height): (u32, u32), pixels: &[Vec<u8>]) {
+    pub(crate) fn set_canvas(&mut self, (width, height): (u32, u32), pixels: &[Vec<Vec<u8>>]) {
         self.width = width;
         self.height = height;
-        for (layer, p) in self.layers.iter_mut().zip(pixels) {
-            layer.pixels.clone_from(p);
+        let current = self.frame();
+        for (layer, frames) in self.layers.iter_mut().zip(pixels) {
+            for (f, p) in frames.iter().enumerate() {
+                layer.at_mut(f, current).clone_from(p);
+            }
         }
         self.composite = vec![0; (width * height * 4) as usize];
         // Whatever was pending refers to the old size; `apply` marks the whole new canvas.

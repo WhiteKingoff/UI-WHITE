@@ -39,6 +39,15 @@ interface Wasm {
   nx_selection_revision(id: number): number;
   nx_selection(id: number): number;
   nx_layer_thumbnail(id: number, index: number, max: number): number;
+  nx_frame_add(id: number, duplicate: number): number;
+  nx_frame_remove(id: number, index: number): number;
+  nx_frame_move(id: number, from: number, to: number): number;
+  nx_frame_set(id: number, index: number): number;
+  nx_frame_duration(id: number, index: number, ms: number): number;
+  nx_frame_thumbnail(id: number, index: number, max: number): number;
+  nx_frame_render(id: number, index: number): number;
+  nx_frame_strip(id: number): number;
+  nx_frame_mcmeta(id: number): number;
   nx_paste(id: number, x: number, y: number, w: number, h: number, ptr: number, len: number): number;
   nx_turn(id: number, turn: number): number;
   nx_scale_to(id: number, x: number, y: number, w: number, h: number): number;
@@ -91,6 +100,9 @@ const ERROR_KEYS: Record<number, string> = {
   7: "nothingBelow",
   8: "png",
   9: "format",
+  10: "noSuchFrame",
+  11: "lastFrame",
+  12: "tooManyFrames",
   110: "notAJar",
   111: "noItems",
   112: "noFont",
@@ -144,7 +156,14 @@ export interface DocState {
   canRedo: boolean;
   /** Bottom to top. */
   layers: LayerState[];
+  /** The frame being edited. */
+  frame: number;
+  /** Milliseconds per frame; one entry per frame. */
+  frames: number[];
 }
+
+/** One game tick: Minecraft counts animation time in these. */
+export const TICK_MS = 50;
 
 export interface DirtyRect {
   x: number;
@@ -257,6 +276,44 @@ export class PixelDoc {
     if (w().nx_layer_thumbnail(this.id, index, max) !== 0) return null;
     const bytes = takeResult();
     return { width: bytes[0], height: bytes[1], rgba: bytes.subarray(2) };
+  }
+  /** A small copy of one frame, flattened. */
+  frameThumbnail(index: number, max: number): { width: number; height: number; rgba: Uint8Array } | null {
+    if (w().nx_frame_thumbnail(this.id, index, max) !== 0) return null;
+    const bytes = takeResult();
+    return { width: bytes[0], height: bytes[1], rgba: bytes.subarray(2) };
+  }
+  /** One frame flattened, canvas-sized RGBA. */
+  renderFrame(index: number): Uint8Array {
+    check(w().nx_frame_render(this.id, index));
+    return takeResult();
+  }
+  /** Adds a frame after the current one (a copy of it, or empty) and shows it. */
+  addFrame(duplicate: boolean) {
+    check(w().nx_frame_add(this.id, duplicate ? 1 : 0));
+  }
+  removeFrame(index: number) {
+    check(w().nx_frame_remove(this.id, index));
+  }
+  moveFrame(from: number, to: number) {
+    check(w().nx_frame_move(this.id, from, to));
+  }
+  /** Shows another frame; not an undo step. */
+  setFrame(index: number) {
+    check(w().nx_frame_set(this.id, index));
+  }
+  setFrameDuration(index: number, ms: number) {
+    check(w().nx_frame_duration(this.id, index, ms));
+  }
+  /** Every frame stacked top to bottom: an animated Minecraft texture. */
+  exportStrip(): Uint8Array {
+    check(w().nx_frame_strip(this.id));
+    return takeResult();
+  }
+  /** The `.png.mcmeta` that goes next to the strip. */
+  animationMcmeta(): string {
+    check(w().nx_frame_mcmeta(this.id));
+    return decoder.decode(takeResult());
   }
   /** Draws an RGBA image over the active layer, inside the selection only. */
   paste(x: number, y: number, width: number, height: number, rgba: Uint8Array) {

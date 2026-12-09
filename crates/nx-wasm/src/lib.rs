@@ -43,6 +43,9 @@ fn code(e: &PixelError) -> i32 {
         PixelError::NothingBelow => 7,
         PixelError::Png(_) => 8,
         PixelError::Format(_) => 9,
+        PixelError::NoSuchFrame => 10,
+        PixelError::LastFrame => 11,
+        PixelError::TooManyFrames => 12,
     }
 }
 
@@ -643,6 +646,75 @@ pub extern "C" fn nx_nine_slice(id: i32, w: u32, h: u32, left: u32, top: u32, ri
 
 /// Small copy of a layer for the layer list. Result buffer: width, height
 /// (one byte each, so `max` is at most 255), then RGBA rows.
+// ---- animation frames ---------------------------------------------------------
+
+#[no_mangle]
+pub extern "C" fn nx_frame_add(id: i32, duplicate: u32) -> i32 {
+    status(id, |doc, _| doc.add_frame(duplicate != 0).map(|_| ()))
+}
+
+#[no_mangle]
+pub extern "C" fn nx_frame_remove(id: i32, index: u32) -> i32 {
+    status(id, |doc, _| doc.remove_frame(index as usize))
+}
+
+#[no_mangle]
+pub extern "C" fn nx_frame_move(id: i32, from: u32, to: u32) -> i32 {
+    status(id, |doc, _| doc.move_frame(from as usize, to as usize))
+}
+
+#[no_mangle]
+pub extern "C" fn nx_frame_set(id: i32, index: u32) -> i32 {
+    status(id, |doc, _| doc.set_frame(index as usize))
+}
+
+#[no_mangle]
+pub extern "C" fn nx_frame_duration(id: i32, index: u32, ms: u32) -> i32 {
+    status(id, |doc, _| doc.set_frame_duration(index as usize, ms))
+}
+
+/// Result buffer: width, height (one byte each), then RGBA.
+#[no_mangle]
+pub extern "C" fn nx_frame_thumbnail(id: i32, index: u32, max: u32) -> i32 {
+    with_doc(id, ERR_BAD_HANDLE, |doc, st| match doc.frame_thumbnail(index as usize, max.min(255)) {
+        Some((w, h, rgba)) => {
+            *st.result = [&[w as u8, h as u8][..], &rgba].concat();
+            0
+        }
+        None => ERR_BAD_ARG,
+    })
+}
+
+/// Frame `index` flattened, in the result buffer (canvas-sized RGBA).
+#[no_mangle]
+pub extern "C" fn nx_frame_render(id: i32, index: u32) -> i32 {
+    with_doc(id, ERR_BAD_HANDLE, |doc, st| match doc.render_frame(index as usize) {
+        Some(rgba) => {
+            *st.result = rgba;
+            0
+        }
+        None => ERR_BAD_ARG,
+    })
+}
+
+/// Every frame stacked top to bottom (an animated Minecraft texture), as PNG.
+#[no_mangle]
+pub extern "C" fn nx_frame_strip(id: i32) -> i32 {
+    status(id, |doc, st| {
+        *st.result = doc.export_strip()?;
+        Ok(())
+    })
+}
+
+/// The strip's `.png.mcmeta`, as UTF-8.
+#[no_mangle]
+pub extern "C" fn nx_frame_mcmeta(id: i32) -> i32 {
+    status(id, |doc, st| {
+        *st.result = doc.animation_mcmeta().into_bytes();
+        Ok(())
+    })
+}
+
 #[no_mangle]
 pub extern "C" fn nx_layer_thumbnail(id: i32, index: u32, max: u32) -> i32 {
     with_doc(id, ERR_BAD_HANDLE, |doc, st| match doc.layer_thumbnail(index as usize, max.min(255)) {

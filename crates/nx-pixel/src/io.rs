@@ -8,7 +8,8 @@ use crate::{Document, Layer, PixelError, MAX_LAYERS, MAX_SIZE};
 use serde::{Deserialize, Serialize};
 use std::io::Cursor;
 
-const FORMAT_VERSION: u32 = 1;
+/// 2 added animation frames; files without them are still written as 1.
+const FORMAT_VERSION: u32 = 2;
 
 fn png_err(e: impl std::fmt::Display) -> PixelError {
     PixelError::Png(e.to_string())
@@ -65,6 +66,15 @@ struct DocJson {
     height: u32,
     active: usize,
     layers: Vec<LayerJson>,
+    /// Missing in single-frame files, which then hold one frame of the default length.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    frames: Vec<FrameJson>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct FrameJson {
+    /// Milliseconds.
+    duration: u32,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -88,6 +98,9 @@ struct StateJson<'a> {
     can_undo: bool,
     can_redo: bool,
     layers: Vec<LayerState<'a>>,
+    frame: usize,
+    /// Milliseconds per frame.
+    frames: &'a [u32],
 }
 
 #[derive(Serialize)]
@@ -113,6 +126,8 @@ impl Document {
                 .iter()
                 .map(|l| LayerState { id: l.id, name: &l.name, visible: l.visible, locked: l.locked, opacity: l.opacity })
                 .collect(),
+            frame: self.frame(),
+            frames: self.durations(),
         };
         serde_json::to_string(&state).expect("state is always serialisable")
     }
@@ -177,11 +192,19 @@ impl Document {
                 file,
             });
         }
-        let json = DocJson { version: FORMAT_VERSION, width: self.width, height: self.height, active: self.active, layers };
+        // Single-frame sprites stay readable by versions that predate animation.
+        let animated = self.frame_count() > 1;
+        let frames = if animated { self.durations().iter().map(|&duration| FrameJson { duration }).collect() } else { Vec::new() };
+        let version = if animated { FORMAT_VERSION } else { 1 };
+        let json = DocJson { version, width: self.width, height: self.height, active: self.active, layers, frames };
         let text = serde_json::to_vec_pretty(&json).map_err(|e| PixelError::Format(e.to_string()))?;
         zip.add("doc.json", &text);
+        // Frame 0 where single-frame files keep it; the others under `frames/<n>/`.
         for (layer, meta) in self.layers.iter().zip(&json.layers) {
-            zip.add(&meta.file, &encode_png(self.width, self.height, &layer.pixels)?);
+            for f in 0..self.frame_count() {
+                let path = if f == 0 { meta.file.clone() } else { format!("frames/{f}/{}.png", layer.id) };
+                zip.add(&path, &encode_png(self.width, self.height, layer.at(f, self.frame()))?);
+            }
         }
         Ok(zip.finish())
     }
@@ -200,12 +223,25 @@ impl Document {
             return Err(bad("bad layer count"));
         }
 
+        if json.frames.len() > crate::MAX_FRAMES {
+            return Err(bad("bad frame count"));
+        }
         let mut doc = Document::empty(json.width, json.height)?;
-        for meta in json.layers {
-            let png = find(&meta.file).ok_or_else(|| bad("layer image is missing"))?;
-            let (w, h, pixels) = decode_png(png)?;
-            if (w, h) != (doc.width, doc.height) {
+        if !json.frames.is_empty() {
+            doc.durations = json.frames.iter().map(|f| f.duration.clamp(10, 60_000)).collect();
+        }
+        let image = |path: &str| -> Result<Vec<u8>, PixelError> {
+            let (w, h, pixels) = decode_png(find(path).ok_or_else(|| bad("layer image is missing"))?)?;
+            if (w, h) != (json.width, json.height) {
                 return Err(bad("layer size does not match the canvas"));
+            }
+            Ok(pixels)
+        };
+        for meta in json.layers {
+            let pixels = image(&meta.file)?;
+            let mut cels = vec![Vec::new()];
+            for f in 1..doc.durations.len() {
+                cels.push(image(&format!("frames/{f}/{}.png", meta.id))?);
             }
             if doc.layers.iter().any(|l| l.id == meta.id) {
                 return Err(bad("duplicate layer id"));
@@ -218,6 +254,7 @@ impl Document {
                 locked: meta.locked,
                 opacity: meta.opacity,
                 pixels,
+                cels,
             });
         }
         doc.active = json.active.min(doc.layers.len() - 1);

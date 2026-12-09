@@ -20,6 +20,7 @@ import { Editor, EditorContext } from "./editor";
 import { EngineError, loadEngine, PixelDoc } from "./engine";
 import { LayersPanel } from "./LayersPanel";
 import { OptionsBar } from "./OptionsBar";
+import { OnionSkin, Timeline } from "./Timeline";
 import { PalettePanel } from "./PalettePanel";
 import { type Palette, PALETTES_FILE, parsePalettesFile, serializePalettes } from "./palettes";
 import { isValidSpriteName, NewSpriteDialog, type SpriteKind, SpriteList, spriteName } from "./SpriteList";
@@ -347,11 +348,13 @@ export function PixelEditor({ project, kind }: { project: ProjectInfo; kind: Spr
             <>
               <div className="canvas-backdrop relative min-h-0 flex-1">
                 <CanvasView editor={editor} />
+                <OnionSkin editor={editor} />
                 <SelectionOverlay editor={editor} />
                 <TextOverlay editor={editor} />
                 <StatusStrip project={project} kind={kind} name={editor.name} />
                 <ZoomStrip editor={editor} />
               </div>
+              <Timeline />
             </>
           ) : (
             <div className="canvas-backdrop grid flex-1 place-items-center">

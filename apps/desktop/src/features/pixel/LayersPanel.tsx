@@ -103,7 +103,7 @@ export function LayersPanel({ onImportLayer }: { onImportLayer(): void }) {
               >
                 {layer.visible ? <Eye /> : <EyeOff className="opacity-50" />}
               </IconButton>
-              <LayerThumb index={index} revision={doc.revision} />
+              <LayerThumb index={index} revision={doc.revision * 1000 + doc.frame} />
               {renaming === layer.id ? (
                 <input
                   autoFocus

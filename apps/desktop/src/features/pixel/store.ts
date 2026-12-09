@@ -60,6 +60,8 @@ interface PixelState {
   textSize: number;
   /** True while the open sprite has changes that are not on disk yet. */
   unsaved: boolean;
+  /** Show the previous frame faintly over the canvas. */
+  onion: boolean;
   projectPalettes: Palette[];
 
   set(patch: Partial<PixelState>): void;
@@ -93,6 +95,7 @@ export const usePixel = create<PixelState>()(
       textFont: "sans-serif",
       textSize: 12,
       unsaved: false,
+      onion: false,
       projectPalettes: [],
 
       set: (patch) => set(patch),
@@ -116,6 +119,7 @@ export const usePixel = create<PixelState>()(
         paletteId: s.paletteId,
         textFont: s.textFont,
         textSize: s.textSize,
+        onion: s.onion,
       }),
     },
   ),

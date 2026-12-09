@@ -6,6 +6,7 @@
 //! Pixels are straight (non-premultiplied) RGBA8, row-major, top-left origin.
 
 mod draw;
+mod frames;
 mod io;
 mod resize;
 mod select;
@@ -13,6 +14,7 @@ mod transform;
 mod zip;
 
 pub use draw::{StrokeOpts, Tool};
+pub use frames::{DEFAULT_DURATION, MAX_FRAMES, TICK_MS};
 pub use select::SelectMode;
 pub use resize::Fill;
 pub use transform::Turn;
@@ -41,6 +43,12 @@ pub enum PixelError {
     TooManyLayers,
     #[error("there is no layer below to merge into")]
     NothingBelow,
+    #[error("frame does not exist")]
+    NoSuchFrame,
+    #[error("an animation needs at least one frame")]
+    LastFrame,
+    #[error("too many frames")]
+    TooManyFrames,
     #[error("PNG error: {0}")]
     Png(String),
     #[error("file is damaged or not a sprite: {0}")]
@@ -109,7 +117,22 @@ pub struct Layer {
     pub visible: bool,
     pub locked: bool,
     pub opacity: u8,
+    /// The current frame's pixels.
     pub pixels: Vec<u8>,
+    /// Every frame's pixels, by frame; the current frame's entry is empty because
+    /// its pixels are in `pixels`. See the `frames` module.
+    pub(crate) cels: Vec<Vec<u8>>,
+}
+
+impl Layer {
+    /// Frame `f`'s pixels, when `current` is the frame held in `pixels`.
+    pub(crate) fn at(&self, f: usize, current: usize) -> &[u8] {
+        if f == current { &self.pixels } else { &self.cels[f] }
+    }
+
+    pub(crate) fn at_mut(&mut self, f: usize, current: usize) -> &mut Vec<u8> {
+        if f == current { &mut self.pixels } else { &mut self.cels[f] }
+    }
 }
 
 /// One undoable step. Each variant stores exactly what is needed to go both ways.
@@ -121,10 +144,24 @@ enum Edit {
     /// Layer removed from `index`.
     Remove { index: usize, layer: Layer },
     Move { from: usize, to: usize },
-    /// Layer at `index` merged into the one below it.
-    Merge { index: usize, upper: Layer, lower_before: Vec<u8>, lower_after: Vec<u8> },
-    /// Canvas size changed; every layer's pixels on both sides, bottom to top.
-    Resize { from: (u32, u32), to: (u32, u32), before: Vec<Vec<u8>>, after: Vec<Vec<u8>> },
+    /// Layer at `index` merged into the one below it, in every frame.
+    Merge { index: usize, upper: Layer, lower_before: Layer, lower_after: Layer },
+    /// Canvas size changed; every layer's pixels in every frame on both sides,
+    /// by layer (bottom to top), then by frame.
+    Resize { from: (u32, u32), to: (u32, u32), before: Vec<Vec<Vec<u8>>>, after: Vec<Vec<Vec<u8>>> },
+    /// Frame inserted at `index`, with each layer's pixels for it.
+    FrameInsert { index: usize, cels: Vec<Vec<u8>>, duration: u32 },
+    /// Frame removed from `index`.
+    FrameRemove { index: usize, cels: Vec<Vec<u8>>, duration: u32 },
+    FrameMove { from: usize, to: usize },
+}
+
+/// An edit and the frame shown before and after it: undo and redo return there.
+#[derive(Debug)]
+struct Step {
+    before: usize,
+    after: usize,
+    edit: Edit,
 }
 
 #[derive(Debug)]
@@ -137,9 +174,13 @@ pub struct Document {
     next_id: u32,
     composite: Vec<u8>,
     dirty: Rect,
-    undo: Vec<Edit>,
-    redo: Vec<Edit>,
+    undo: Vec<Step>,
+    redo: Vec<Step>,
     stroke: Option<draw::Stroke>,
+    /// Milliseconds per frame; one entry per frame.
+    durations: Vec<u32>,
+    /// The frame whose pixels are in the layers' `pixels`.
+    frame: usize,
     /// One byte per pixel, 1 = selected. Not saved and not undone.
     selection: Option<Vec<u8>>,
     selection_rev: u32,
@@ -203,6 +244,8 @@ impl Document {
             undo: Vec::new(),
             redo: Vec::new(),
             stroke: None,
+            durations: vec![frames::DEFAULT_DURATION],
+            frame: 0,
             selection: None,
             selection_rev: 0,
             revision: 0,
@@ -219,6 +262,7 @@ impl Document {
             locked: false,
             opacity: 255,
             pixels: vec![0; (self.width * self.height * 4) as usize],
+            cels: self.blank_cels(),
         }
     }
 
@@ -267,12 +311,17 @@ impl Document {
     // ---- compositing -----------------------------------------------------
 
     fn composite_pixel(&self, i: usize) -> Rgba {
+        self.composite_at(self.frame, i)
+    }
+
+    /// Pixel `i` of frame `f`, all visible layers blended.
+    pub(crate) fn composite_at(&self, f: usize, i: usize) -> Rgba {
         let mut out = [0u8; 4];
         for layer in &self.layers {
             if !layer.visible || layer.opacity == 0 {
                 continue;
             }
-            let p = &layer.pixels[i * 4..i * 4 + 4];
+            let p = &layer.at(f, self.frame)[i * 4..i * 4 + 4];
             if p[3] == 0 {
                 continue;
             }
@@ -335,7 +384,12 @@ impl Document {
     }
 
     fn push_edit(&mut self, edit: Edit) {
-        self.undo.push(edit);
+        self.push_step(self.frame, edit);
+    }
+
+    /// Records an edit already applied; `before` is the frame shown before it.
+    pub(crate) fn push_step(&mut self, before: usize, edit: Edit) {
+        self.undo.push(Step { before, after: self.frame, edit });
         if self.undo.len() > UNDO_LIMIT {
             self.undo.remove(0);
         }
@@ -421,14 +475,18 @@ impl Document {
             return Err(PixelError::LayerLocked);
         }
         let upper = self.layers.remove(index);
+        let current = self.frame;
         let lower = &mut self.layers[index - 1];
-        let lower_before = lower.pixels.clone();
-        for (d, s) in lower.pixels.chunks_exact_mut(4).zip(upper.pixels.chunks_exact(4)) {
-            let a = ((s[3] as u32 * upper.opacity as u32 + 127) / 255) as u8;
-            let out = over([d[0], d[1], d[2], d[3]], [s[0], s[1], s[2], a]);
-            d.copy_from_slice(&out);
+        let lower_before = lower.clone();
+        for f in 0..self.durations.len() {
+            let src = upper.at(f, current);
+            for (d, s) in lower.at_mut(f, current).chunks_exact_mut(4).zip(src.chunks_exact(4)) {
+                let a = ((s[3] as u32 * upper.opacity as u32 + 127) / 255) as u8;
+                let out = over([d[0], d[1], d[2], d[3]], [s[0], s[1], s[2], a]);
+                d.copy_from_slice(&out);
+            }
         }
-        let lower_after = lower.pixels.clone();
+        let lower_after = lower.clone();
         self.active = index - 1;
         self.push_edit(Edit::Merge { index, upper, lower_before, lower_after });
         self.mark_dirty(self.bounds());
@@ -471,7 +529,11 @@ impl Document {
     /// A small copy of one layer for the layer list: at most `max` pixels on
     /// its longer side, sampled without smoothing. Returns width, height, RGBA.
     pub fn layer_thumbnail(&self, index: usize, max: u32) -> Option<(u32, u32, Vec<u8>)> {
-        let layer = self.layers.get(index)?;
+        Some(self.thumbnail(&self.layers.get(index)?.pixels, max))
+    }
+
+    /// `src` (a canvas-sized image) shrunk to at most `max` pixels on its longer side.
+    pub(crate) fn thumbnail(&self, src: &[u8], max: u32) -> (u32, u32, Vec<u8>) {
         let max = max.max(1);
         let longer = self.width.max(self.height);
         let (tw, th) = if longer <= max { (self.width, self.height) } else { ((self.width * max / longer).max(1), (self.height * max / longer).max(1)) };
@@ -482,10 +544,10 @@ impl Document {
                 let sx = ((2 * x + 1) * self.width / (2 * tw)) as usize;
                 let sy = ((2 * y + 1) * self.height / (2 * th)) as usize;
                 let i = (sy * self.width as usize + sx) * 4;
-                out.extend_from_slice(&layer.pixels[i..i + 4]);
+                out.extend_from_slice(&src[i..i + 4]);
             }
         }
-        Some((tw, th, out))
+        (tw, th, out)
     }
 
     // ---- undo / redo -----------------------------------------------------
@@ -539,14 +601,15 @@ impl Document {
             Edit::Merge { index, upper, lower_before, lower_after } => {
                 if forward {
                     self.layers.remove(*index);
-                    self.layers[*index - 1].pixels.copy_from_slice(lower_after);
+                    self.layers[*index - 1] = lower_after.clone();
                     self.active = *index - 1;
                 } else {
-                    self.layers[*index - 1].pixels.copy_from_slice(lower_before);
+                    self.layers[*index - 1] = lower_before.clone();
                     self.layers.insert(*index, upper.clone());
                     self.active = *index;
                 }
             }
+            Edit::FrameInsert { .. } | Edit::FrameRemove { .. } | Edit::FrameMove { .. } => self.apply_frames(edit, forward),
         }
         self.active = self.active.min(self.layers.len().saturating_sub(1));
         self.mark_dirty(self.bounds());
@@ -554,18 +617,22 @@ impl Document {
 
     pub fn undo(&mut self) -> bool {
         self.stroke_cancel();
-        let Some(edit) = self.undo.pop() else { return false };
-        self.apply(&edit, false);
-        self.redo.push(edit);
+        let Some(step) = self.undo.pop() else { return false };
+        self.go_to(step.after);
+        self.apply(&step.edit, false);
+        self.go_to(step.before);
+        self.redo.push(step);
         self.revision = self.revision.wrapping_add(1);
         true
     }
 
     pub fn redo(&mut self) -> bool {
         self.stroke_cancel();
-        let Some(edit) = self.redo.pop() else { return false };
-        self.apply(&edit, true);
-        self.undo.push(edit);
+        let Some(step) = self.redo.pop() else { return false };
+        self.go_to(step.before);
+        self.apply(&step.edit, true);
+        self.go_to(step.after);
+        self.undo.push(step);
         self.revision = self.revision.wrapping_add(1);
         true
     }
