@@ -1,10 +1,13 @@
-import { ImageUp, Plus } from "lucide-react";
+import { ImageUp, Minus, Plus, Scan } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { formatHotkey } from "@/app/commands";
+import { titleForTexture } from "@/features/menu/title";
 import { api, errorText, type FileEntry, type ProjectInfo } from "@/lib/ipc";
 import { CanvasView } from "./CanvasView";
+import { IconButton } from "./controls";
 import { toHex } from "./color";
 import { ColorPanel } from "./ColorPanel";
 import { Editor, EditorContext } from "./editor";
@@ -29,10 +32,30 @@ function StatusStrip({ name }: { name: string }) {
     <div className="pointer-events-none absolute bottom-2 left-2 flex items-center gap-3 rounded-md border bg-card/90 px-2 py-1 font-mono text-[11px] text-muted-foreground backdrop-blur">
       <span className="max-w-40 truncate text-foreground">{name}</span>
       <span>
-        {doc.width}×{doc.height}
+        {doc.width} × {doc.height}
       </span>
       <span className="w-16">{hover ? `${hover[0]}, ${hover[1]}` : "—"}</span>
       <span>{unsaved ? t("pixel.unsaved") : t("pixel.saved")}</span>
+    </div>
+  );
+}
+
+/** Zoom controls in the corner of the canvas. */
+function ZoomStrip({ editor }: { editor: Editor }) {
+  const { t } = useTranslation();
+  const zoom = usePixel((s) => s.zoom);
+  return (
+    <div className="absolute right-2 bottom-2 flex items-center gap-0.5 rounded-md border bg-card/90 p-0.5 backdrop-blur [&>button]:size-6">
+      <IconButton title={t("pixel.zoomOut")} onClick={() => editor.renderer?.zoomStep(-1)}>
+        <Minus />
+      </IconButton>
+      <span className="w-12 text-center font-mono text-[11px] text-muted-foreground">{Math.round(zoom * 100)}%</span>
+      <IconButton title={t("pixel.zoomIn")} onClick={() => editor.renderer?.zoomStep(1)}>
+        <Plus />
+      </IconButton>
+      <IconButton title={`${t("pixel.fit")} (${formatHotkey("mod+0")})`} onClick={() => editor.renderer?.fit()}>
+        <Scan />
+      </IconButton>
     </div>
   );
 }
@@ -173,6 +196,27 @@ export function PixelEditor({ project, kind }: { project: ProjectInfo; kind: Spr
     }
   };
 
+  const copyTitle = async () => {
+    const current = editorRef.current;
+    if (!current) return;
+    try {
+      await current.save();
+      const found = await titleForTexture(project, current.name);
+      if (!found) {
+        toast.info(t("pixel.titleNoMenu"));
+        return;
+      }
+      if (found.title === null) {
+        toast.error(t("pixel.titleNoBackground", { menu: found.menu }));
+        return;
+      }
+      await navigator.clipboard.writeText(found.title);
+      toast.success(t("pixel.titleCopied", { menu: found.menu }));
+    } catch (e) {
+      fail(e);
+    }
+  };
+
   const savePalettes = (palettes: Palette[]) =>
     void api.writeFile(project.path, PALETTES_FILE, serializePalettes(palettes, toHex)).catch(fail);
 
@@ -211,7 +255,11 @@ export function PixelEditor({ project, kind }: { project: ProjectInfo; kind: Spr
 
   return (
     <EditorContext value={editor}>
-      <div className="grid h-full min-h-0 grid-cols-[2.75rem_11rem_minmax(0,1fr)_17rem]">
+      <div className="grid h-full min-h-0 grid-cols-[minmax(0,1fr)_17rem]">
+        <div className="flex min-h-0 min-w-0 flex-col">
+        {/* Across the full width, so every option fits without scrolling. */}
+        {editor && <OptionsBar onExport={(scale) => void exportPng(scale)} onCopyTitle={kind === "textures" ? () => void copyTitle() : undefined} />}
+        <div className="grid min-h-0 flex-1 grid-cols-[2.75rem_11rem_minmax(0,1fr)]">
         <ToolRail />
         <SpriteList
           kind={kind}
@@ -237,10 +285,10 @@ export function PixelEditor({ project, kind }: { project: ProjectInfo; kind: Spr
         >
           {editor ? (
             <>
-              <OptionsBar onExport={(scale) => void exportPng(scale)} />
               <div className="canvas-backdrop relative min-h-0 flex-1">
                 <CanvasView editor={editor} />
                 <StatusStrip name={editor.name} />
+                <ZoomStrip editor={editor} />
               </div>
             </>
           ) : (
@@ -264,6 +312,8 @@ export function PixelEditor({ project, kind }: { project: ProjectInfo; kind: Spr
             </div>
           )}
         </main>
+        </div>
+        </div>
 
         <aside className="flex min-h-0 flex-col overflow-y-auto border-l">
           <ColorPanel />

@@ -1,7 +1,8 @@
 import { Circle, Eraser, Move, PaintBucket, Pencil, Pipette, Slash, Square } from "lucide-react";
+import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
 import { IconButton } from "./controls";
-import { TOOL_KEYS, TOOLS, type ToolId, usePixel } from "./store";
+import { TOOL_KEYS, type ToolId, usePixel } from "./store";
 
 const ICONS: Record<ToolId, React.ReactNode> = {
   pencil: <Pencil />,
@@ -14,22 +15,30 @@ const ICONS: Record<ToolId, React.ReactNode> = {
   move: <Move />,
 };
 
+/** Tools by what they do: placing, painting, shapes, sampling. */
+const GROUPS: ToolId[][] = [["move"], ["pencil", "eraser", "fill"], ["line", "rect", "ellipse"], ["picker"]];
+
 export function ToolRail() {
   const { t } = useTranslation();
   const tool = usePixel((s) => s.tool);
   const set = usePixel((s) => s.set);
   return (
-    <aside className="flex flex-col items-center gap-1 border-r py-2" aria-label={t("workspace.tools")}>
-      {TOOLS.map((id) => (
-        <IconButton
-          key={id}
-          className="size-8"
-          active={tool === id}
-          title={`${t(`pixel.tools.${id}`)} (${TOOL_KEYS[id]})`}
-          onClick={() => set({ tool: id })}
-        >
-          {ICONS[id]}
-        </IconButton>
+    <aside className="flex flex-col items-center gap-1.5 border-r py-2" aria-label={t("workspace.tools")}>
+      {GROUPS.map((group, i) => (
+        <Fragment key={group[0]}>
+          {i > 0 && <span className="my-0.5 h-px w-5 bg-border" />}
+          {group.map((id) => (
+            <IconButton
+              key={id}
+              className="size-8 border bg-card"
+              active={tool === id}
+              title={`${t(`pixel.tools.${id}`)} (${TOOL_KEYS[id]})`}
+              onClick={() => set({ tool: id })}
+            >
+              {ICONS[id]}
+            </IconButton>
+          ))}
+        </Fragment>
       ))}
     </aside>
   );

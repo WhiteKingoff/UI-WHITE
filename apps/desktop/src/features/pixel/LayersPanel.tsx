@@ -65,20 +65,6 @@ export function LayersPanel({ onImportLayer }: { onImportLayer(): void }) {
         {t("workspace.layers")}
       </PanelTitle>
 
-      <div className="flex items-center gap-2 border-b px-3 py-2">
-        <span className="text-xs text-muted-foreground">{t("pixel.opacity")}</span>
-        <Track
-          label={t("pixel.opacity")}
-          className="flex-1"
-          value={current.opacity}
-          max={255}
-          onChange={(v) => editor.act((d) => d.setLayerOpacity(active, v))}
-        />
-        <span className="w-9 text-right font-mono text-xs text-muted-foreground">
-          {Math.round((current.opacity / 255) * 100)}%
-        </span>
-      </div>
-
       {/* Top layer first, like every layer panel. */}
       <ul className="min-h-0 flex-1 overflow-y-auto p-1">
         {doc.layers
@@ -140,6 +126,20 @@ export function LayersPanel({ onImportLayer }: { onImportLayer(): void }) {
             </li>
           ))}
       </ul>
+
+      <div className="flex items-center gap-2 border-t px-3 py-2">
+        <span className="text-xs text-muted-foreground">{t("pixel.opacity")}</span>
+        <Track
+          label={t("pixel.opacity")}
+          className="flex-1"
+          value={current.opacity}
+          max={255}
+          onChange={(v) => editor.act((d) => d.setLayerOpacity(active, v))}
+        />
+        <span className="w-9 text-right font-mono text-xs text-muted-foreground">
+          {Math.round((current.opacity / 255) * 100)}%
+        </span>
+      </div>
     </section>
   );
 }

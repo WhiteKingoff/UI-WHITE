@@ -1,141 +1,157 @@
-import {
-  Circle,
-  Download,
-  FlipHorizontal2,
-  FlipVertical2,
-  Grid3x3,
-  Redo2,
-  Scan,
-  Square,
-  Undo2,
-  ZoomIn,
-  ZoomOut,
-} from "lucide-react";
+import { Circle, Clipboard, Download, FlipHorizontal2, FlipVertical2, Grid3x3, Redo2, Square, Undo2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { formatHotkey } from "@/app/commands";
 import { cn } from "@/lib/utils";
+import { alphaOf, withAlpha } from "./color";
 import { IconButton, Track } from "./controls";
 import { useEditor } from "./editor";
 import { usePixel } from "./store";
 
-function Toggle({ active, onClick, children }: { active: boolean; onClick(): void; children: React.ReactNode }) {
+/** A labelled on/off switch. */
+function Switch({ checked, onChange, children }: { checked: boolean; onChange(checked: boolean): void; children: React.ReactNode }) {
   return (
     <button
       type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={cn(
-        "h-7 rounded-md px-2 text-xs font-medium whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
-        active ? "bg-primary/20 text-foreground ring-1 ring-primary/60" : "text-muted-foreground hover:bg-muted hover:text-foreground",
-      )}
+      role="switch"
+      aria-checked={checked}
+      onClick={() => onChange(!checked)}
+      className="flex h-7 shrink-0 items-center gap-2 rounded-md px-1 text-xs whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
     >
       {children}
+      <span className={cn("relative h-4 w-7 rounded-full transition-colors", checked ? "bg-primary" : "bg-muted-foreground/30")}>
+        <span className={cn("absolute top-0.5 size-3 rounded-full bg-white shadow-sm transition-[left]", checked ? "left-3.5" : "left-0.5")} />
+      </span>
     </button>
   );
 }
 
+const Label = ({ children }: { children: React.ReactNode }) => <span className="shrink-0 text-xs text-muted-foreground">{children}</span>;
 const Divider = () => <span className="mx-1 h-5 w-px shrink-0 bg-border" />;
 
-export function OptionsBar({ onExport }: { onExport(scale: number): void }) {
+/** A number in a small box with its unit after it. */
+function NumberBox({ label, value, unit, onChange }: { label: string; value: number; unit: string; onChange(value: number): void }) {
+  return (
+    <>
+      <input
+        aria-label={label}
+        className="h-7 w-10 shrink-0 rounded-md border bg-card text-center font-mono text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        value={value}
+        inputMode="numeric"
+        onChange={(e) => onChange(Number(e.target.value.replace(/\D/g, "")) || 0)}
+      />
+      <span className="shrink-0 font-mono text-[11px] text-muted-foreground">{unit}</span>
+    </>
+  );
+}
+
+/** A pair of buttons sharing one frame. */
+const pairClass = "flex shrink-0 items-center gap-0.5 rounded-md border bg-card p-0.5 [&>button]:size-6";
+
+export function OptionsBar({ onExport, onCopyTitle }: { onExport(scale: number): void; /** Absent where a title makes no sense (icons). */ onCopyTitle?(): void }) {
   const { t } = useTranslation();
   const editor = useEditor();
   const s = usePixel();
-  const brush = s.tool === "pencil" || s.tool === "eraser" || s.tool === "line" || s.tool === "rect" || s.tool === "ellipse";
   const freehand = s.tool === "pencil" || s.tool === "eraser";
   const box = s.tool === "rect" || s.tool === "ellipse";
-  const view = () => editor.renderer;
+  const brush = freehand || box || s.tool === "line";
+  const opacity = Math.round((alphaOf(s.primary) / 255) * 100);
 
   return (
-    <div className="flex h-10 shrink-0 items-center gap-1 overflow-x-auto border-b px-2">
-      <IconButton
-        title={`${t("pixel.undo")} (${formatHotkey("mod+z")})`}
-        disabled={!s.doc?.canUndo}
-        onClick={() => editor.act((d) => void d.undo())}
-      >
+    <div className="flex h-10 shrink-0 items-center gap-2 border-b px-2">
+      {/* Tool options scroll when the window is narrow; export and title stay in reach. */}
+      <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none]">
+      <IconButton title={`${t("pixel.undo")} (${formatHotkey("mod+z")})`} disabled={!s.doc?.canUndo} onClick={() => editor.act((d) => void d.undo())}>
         <Undo2 />
       </IconButton>
-      <IconButton
-        title={`${t("pixel.redo")} (${formatHotkey("mod+shift+z")})`}
-        disabled={!s.doc?.canRedo}
-        onClick={() => editor.act((d) => void d.redo())}
-      >
+      <IconButton title={`${t("pixel.redo")} (${formatHotkey("mod+shift+z")})`} disabled={!s.doc?.canRedo} onClick={() => editor.act((d) => void d.redo())}>
         <Redo2 />
       </IconButton>
       <Divider />
 
       {brush && (
         <>
-          <span className="text-xs text-muted-foreground">{t("pixel.size")}</span>
-          <Track label={t("pixel.size")} className="w-24" value={s.size} min={1} max={32} onChange={s.setSize} />
-          <input
-            aria-label={t("pixel.size")}
-            className="h-7 w-10 rounded-md border bg-transparent text-center font-mono text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            value={s.size}
-            inputMode="numeric"
-            onChange={(e) => s.setSize(Number(e.target.value.replace(/\D/g, "")) || 1)}
-          />
-          <IconButton title={t("pixel.brushSquare")} active={!s.round} onClick={() => s.set({ round: false })}>
-            <Square />
-          </IconButton>
-          <IconButton title={t("pixel.brushRound")} active={s.round} onClick={() => s.set({ round: true })}>
-            <Circle />
-          </IconButton>
+          <Label>{t("pixel.size")}</Label>
+          <Track label={t("pixel.size")} className="w-12 shrink-0" value={s.size} min={1} max={32} onChange={s.setSize} />
+          <NumberBox label={t("pixel.size")} value={s.size} unit="px" onChange={(v) => s.setSize(v || 1)} />
+          <div className={pairClass}>
+            <IconButton title={t("pixel.brushSquare")} active={!s.round} onClick={() => s.set({ round: false })}>
+              <Square className="fill-current" />
+            </IconButton>
+            <IconButton title={t("pixel.brushRound")} active={s.round} onClick={() => s.set({ round: true })}>
+              <Circle className="fill-current" />
+            </IconButton>
+          </div>
           <Divider />
         </>
       )}
-      {freehand && (
-        <Toggle active={s.pixelPerfect} onClick={() => s.set({ pixelPerfect: !s.pixelPerfect })}>
-          {t("pixel.pixelPerfect")}
-        </Toggle>
-      )}
-      {box && (
-        <Toggle active={s.filled} onClick={() => s.set({ filled: !s.filled })}>
-          {t("pixel.filled")}
-        </Toggle>
-      )}
-      {s.tool === "fill" && (
-        <Toggle active={s.contiguous} onClick={() => s.set({ contiguous: !s.contiguous })}>
-          {t("pixel.contiguous")}
-        </Toggle>
-      )}
-      {(freehand || box || s.tool === "fill") && <Divider />}
 
-      <IconButton title={t("pixel.mirrorX")} active={s.mirrorX} onClick={() => s.set({ mirrorX: !s.mirrorX })}>
-        <FlipHorizontal2 />
-      </IconButton>
-      <IconButton title={t("pixel.mirrorY")} active={s.mirrorY} onClick={() => s.set({ mirrorY: !s.mirrorY })}>
-        <FlipVertical2 />
-      </IconButton>
+      <Label>{t("pixel.alpha")}</Label>
+      <Track label={t("pixel.opacity")} className="w-12 shrink-0" value={alphaOf(s.primary)} max={255} onChange={(a) => s.set({ primary: withAlpha(s.primary, a) })} />
+      <NumberBox
+        label={t("pixel.opacity")}
+        value={opacity}
+        unit="%"
+        onChange={(v) => s.set({ primary: withAlpha(s.primary, Math.round((Math.min(100, v) / 100) * 255)) })}
+      />
+      <Divider />
+
+      <Label>{t("pixel.mirror")}</Label>
+      <div className={pairClass}>
+        <IconButton title={t("pixel.mirrorX")} active={s.mirrorX} onClick={() => s.set({ mirrorX: !s.mirrorX })}>
+          <FlipHorizontal2 />
+        </IconButton>
+        <IconButton title={t("pixel.mirrorY")} active={s.mirrorY} onClick={() => s.set({ mirrorY: !s.mirrorY })}>
+          <FlipVertical2 />
+        </IconButton>
+      </div>
       <IconButton title={t("pixel.grid")} active={s.grid} onClick={() => s.set({ grid: !s.grid })}>
         <Grid3x3 />
       </IconButton>
 
-      <div className="flex-1" />
+      {(freehand || box || s.tool === "fill") && <Divider />}
+      {freehand && (
+        <Switch checked={s.pixelPerfect} onChange={(pixelPerfect) => s.set({ pixelPerfect })}>
+          {t("pixel.pixelPerfect")}
+        </Switch>
+      )}
+      {box && (
+        <Switch checked={s.filled} onChange={(filled) => s.set({ filled })}>
+          {t("pixel.filled")}
+        </Switch>
+      )}
+      {s.tool === "fill" && (
+        <Switch checked={s.contiguous} onChange={(contiguous) => s.set({ contiguous })}>
+          {t("pixel.contiguous")}
+        </Switch>
+      )}
 
-      <IconButton title={t("pixel.zoomOut")} onClick={() => view()?.zoomStep(-1)}>
-        <ZoomOut />
-      </IconButton>
-      <span className="w-12 text-center font-mono text-xs text-muted-foreground">{Math.round(s.zoom * 100)}%</span>
-      <IconButton title={t("pixel.zoomIn")} onClick={() => view()?.zoomStep(1)}>
-        <ZoomIn />
-      </IconButton>
-      <IconButton title={`${t("pixel.fit")} (${formatHotkey("mod+0")})`} onClick={() => view()?.fit()}>
-        <Scan />
-      </IconButton>
-      <Divider />
-      <span className="text-xs text-muted-foreground">PNG</span>
-      {[1, 2, 4, 8].map((scale) => (
+      </div>
+
+      <div className="flex shrink-0 items-center rounded-md border bg-card px-1">
+        <Download className="mx-1 size-3.5 text-muted-foreground" />
+        {[1, 2, 4, 8].map((scale) => (
+          <button
+            key={scale}
+            type="button"
+            title={t("pixel.exportPng", { scale })}
+            onClick={() => onExport(scale)}
+            className="h-7 rounded px-1 font-mono text-xs text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {scale}×
+          </button>
+        ))}
+      </div>
+      {onCopyTitle && (
         <button
-          key={scale}
           type="button"
-          title={t("pixel.exportPng", { scale })}
-          onClick={() => onExport(scale)}
-          className="flex h-7 items-center gap-1 rounded-md px-1.5 font-mono text-xs text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          title={t("pixel.copyTitleHint")}
+          onClick={onCopyTitle}
+          className="flex h-7 shrink-0 items-center gap-1.5 rounded-md border bg-card px-2.5 text-xs font-medium whitespace-nowrap outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
         >
-          {scale === 1 && <Download className="size-3.5" />}
-          {scale}×
+          <Clipboard className="size-3.5" />
+          {t("pixel.copyTitle")}
         </button>
-      ))}
+      )}
     </div>
   );
 }
