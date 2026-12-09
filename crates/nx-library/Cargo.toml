@@ -1,0 +1,13 @@
+[package]
+name = "nx-library"
+description = "Asset packs (.nxpack): textures, icons, menus and palettes shared between projects"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+nx-ir = { path = "../nx-ir" }
+nx-pixel = { path = "../nx-pixel" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true

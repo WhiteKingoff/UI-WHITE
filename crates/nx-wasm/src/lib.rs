@@ -502,6 +502,129 @@ pub unsafe extern "C" fn nx_import_deluxemenus(ptr: *const u8, len: usize) -> i3
     0
 }
 
+// ---- asset library ---------------------------------------------------------------
+
+const ERR_PACK_FORMAT: i32 = 120;
+const ERR_PACK_TOO_NEW: i32 = 121;
+const ERR_PACK_BAD_NAME: i32 = 122;
+const ERR_PACK_DUPLICATE: i32 = 123;
+const ERR_PACK_EMPTY: i32 = 124;
+
+fn library_code(e: &nx_library::LibraryError) -> i32 {
+    use nx_library::LibraryError as E;
+    match e {
+        E::Format(_) => ERR_PACK_FORMAT,
+        E::TooNew(_) => ERR_PACK_TOO_NEW,
+        E::BadName(_) => ERR_PACK_BAD_NAME,
+        E::Duplicate(_) => ERR_PACK_DUPLICATE,
+        E::Empty => ERR_PACK_EMPTY,
+    }
+}
+
+/// Splits `[u32 LE length][JSON][bytes]`: a JSON header followed by the binary parts it describes.
+fn unframe(data: &[u8]) -> Option<(&[u8], &[u8])> {
+    let len = u32::from_le_bytes(data.get(..4)?.try_into().ok()?) as usize;
+    let json = data.get(4..4 + len)?;
+    Some((json, &data[4 + len..]))
+}
+
+#[derive(serde::Deserialize)]
+struct BuildInput {
+    manifest: nx_library::Manifest,
+    /// Each asset's bytes follow the preview in the binary part, in this order.
+    assets: Vec<BuildAsset>,
+    preview: usize,
+}
+
+#[derive(serde::Deserialize)]
+struct BuildAsset {
+    kind: nx_library::Kind,
+    name: String,
+    len: usize,
+}
+
+/// Writes an asset pack.
+///
+/// Input: framed `{"manifest":{…},"assets":[{kind,name,len}],"preview":len}` + preview + asset bytes.
+/// Result buffer: the `.nxpack` file.
+///
+/// # Safety
+/// See [`input`].
+#[no_mangle]
+pub unsafe extern "C" fn nx_library_build(ptr: *const u8, len: usize) -> i32 {
+    let Some((json, mut rest)) = unframe(input(ptr, len)) else { return ERR_BAD_ARG };
+    let Ok(head) = serde_json::from_slice::<BuildInput>(json) else { return ERR_BAD_JSON };
+    let mut take = |n: usize| -> Option<&[u8]> {
+        let (part, tail) = rest.split_at_checked(n)?;
+        rest = tail;
+        Some(part)
+    };
+    let Some(preview) = take(head.preview) else { return ERR_BAD_ARG };
+    let mut assets = Vec::with_capacity(head.assets.len());
+    for a in head.assets {
+        let Some(bytes) = take(a.len) else { return ERR_BAD_ARG };
+        assets.push(nx_library::Asset { kind: a.kind, name: a.name, bytes: bytes.to_vec() });
+    }
+    match nx_library::build(head.manifest, &assets, Some(preview)) {
+        Ok(zip) => {
+            STATE.with(|s| s.borrow_mut().result = zip);
+            0
+        }
+        Err(e) => library_code(&e),
+    }
+}
+
+/// What a pack is, without unpacking it.
+///
+/// Result buffer: the manifest as JSON. Blob buffer: the preview PNG, empty when there is none.
+///
+/// # Safety
+/// See [`input`].
+#[no_mangle]
+pub unsafe extern "C" fn nx_library_info(ptr: *const u8, len: usize) -> i32 {
+    match nx_library::read(input(ptr, len)) {
+        Ok(pack) => STATE.with(|s| {
+            let s = &mut *s.borrow_mut();
+            s.result = serde_json::to_vec(&pack.manifest).unwrap_or_default();
+            s.blob = pack.preview.unwrap_or_default();
+            0
+        }),
+        Err(e) => library_code(&e),
+    }
+}
+
+#[derive(serde::Serialize)]
+struct InstallOutput {
+    /// Project-relative paths; each file's bytes follow the previous one's in the blob buffer.
+    files: Vec<(String, usize)>,
+    palettes: Vec<serde_json::Value>,
+    renamed: Vec<nx_library::Renamed>,
+}
+
+/// Plans installing a pack into a project.
+///
+/// Input: framed `{"texture":[names],"icon":[…],"menu":[…],"palette":[…]}` (what the project has) + the pack.
+/// Result buffer: `{"files":[[path,len]],"palettes":[…],"renamed":[{kind,from,to}]}`; blob buffer: the files' bytes.
+///
+/// # Safety
+/// See [`input`].
+#[no_mangle]
+pub unsafe extern "C" fn nx_library_install(ptr: *const u8, len: usize) -> i32 {
+    let Some((json, zip)) = unframe(input(ptr, len)) else { return ERR_BAD_ARG };
+    let Ok(taken) = serde_json::from_slice::<nx_library::Taken>(json) else { return ERR_BAD_JSON };
+    let plan = match nx_library::read(zip).and_then(|pack| nx_library::install(&pack, &taken)) {
+        Ok(plan) => plan,
+        Err(e) => return library_code(&e),
+    };
+    STATE.with(|s| {
+        let s = &mut *s.borrow_mut();
+        s.blob = plan.files.iter().flat_map(|(_, b)| b.iter().copied()).collect();
+        let out = InstallOutput { files: plan.files.iter().map(|(p, b)| (p.clone(), b.len())).collect(), palettes: plan.palettes, renamed: plan.renamed };
+        s.result = serde_json::to_vec(&out).unwrap_or_default();
+    });
+    0
+}
+
 // ---- Minecraft assets -------------------------------------------------------
 
 const ERR_NOT_A_JAR: i32 = 110;

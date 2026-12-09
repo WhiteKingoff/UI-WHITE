@@ -19,7 +19,7 @@ pub use select::SelectMode;
 pub use resize::Fill;
 pub use transform::Turn;
 pub use io::{decode_png, encode_png};
-pub use zip::ZipWriter;
+pub use zip::{read as read_zip, ZipWriter};
 
 pub const MAX_SIZE: u32 = 4096;
 pub const MAX_LAYERS: usize = 256;

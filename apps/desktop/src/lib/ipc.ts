@@ -52,6 +52,8 @@ export interface Api {
   /** "Save as": resolves to where the file went, or null when cancelled. */
   exportFile(suggestedName: string, bytes: Uint8Array): Promise<string | null>;
   defaultProjectsDir(): Promise<string>;
+  /** Folder of the asset library; pass it as `project` to the file calls. */
+  libraryDir(): Promise<string>;
   createProject(parentDir: string, project: NewProject): Promise<ProjectInfo>;
   openProject(path: string): Promise<ProjectInfo>;
   listRecent(): Promise<RecentEntry[]>;
@@ -64,6 +66,7 @@ export const isDesktop = "__TAURI_INTERNALS__" in window;
 
 const desktopApi: Api = {
   defaultProjectsDir: () => invoke("default_projects_dir"),
+  libraryDir: () => invoke("library_dir"),
   createProject: (parentDir, project) => invoke("create_project", { parentDir, project }),
   openProject: (path) => invoke("open_project", { path }),
   listRecent: () => invoke("list_recent"),
@@ -102,6 +105,7 @@ function createBrowserApi(): Api {
   };
   return {
     defaultProjectsDir: async () => "C:\\Users\\you\\Documents\\UI White Projects",
+    libraryDir: async () => "C:\\Users\\you\\AppData\\Roaming\\UI White\\library",
     async createProject(parentDir, project) {
       const path = `${parentDir}\\${project.name.trim()}`;
       if (projects.has(path)) throw `folder already exists and is not empty: ${path}`;

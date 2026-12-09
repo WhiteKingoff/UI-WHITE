@@ -1,4 +1,4 @@
-import { Construction, Search, X } from "lucide-react";
+import { Construction, Library, Search, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useTranslation } from "react-i18next";
 import { formatHotkey } from "@/app/commands";
@@ -6,6 +6,7 @@ import { Logo } from "@/app/Logo";
 import { Preferences } from "@/app/Preferences";
 import { MODES, useApp } from "@/app/store";
 import { Button } from "@/components/ui/button";
+import { LibraryDialog } from "@/features/library/Library";
 import { MenuEditor } from "@/features/menu/MenuEditor";
 import { PixelEditor } from "@/features/pixel/PixelEditor";
 import type { ProjectInfo } from "@/lib/ipc";
@@ -47,6 +48,9 @@ export function Workspace({ project }: { project: ProjectInfo }) {
   const mode = useApp((s) => s.mode);
   const setProject = useApp((s) => s.setProject);
   const setPaletteOpen = useApp((s) => s.setPaletteOpen);
+  const setLibraryOpen = useApp((s) => s.setLibraryOpen);
+  // Installing a pack changes files under the editors: they start over when it does.
+  const revision = useApp((s) => s.assetsRevision);
   const { manifest } = project;
   const codepoint = `U+${manifest.codepointStart.toString(16).toUpperCase().padStart(4, "0")}`;
 
@@ -57,6 +61,10 @@ export function Workspace({ project }: { project: ProjectInfo }) {
         <span className="max-w-48 truncate text-sm font-semibold">{manifest.name}</span>
         <ModeTabs />
         <div className="flex-1" />
+        <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => setLibraryOpen(true)}>
+          <Library data-icon="inline-start" />
+          {t("library.open")}
+        </Button>
         <Button variant="outline" size="sm" className="text-muted-foreground" onClick={() => setPaletteOpen(true)}>
           <Search data-icon="inline-start" />
           {t("workspace.search")}
@@ -76,10 +84,10 @@ export function Workspace({ project }: { project: ProjectInfo }) {
 
       {mode === "textures" || mode === "icons" ? (
         // Keyed so switching project or kind starts a clean editor.
-        <PixelEditor key={`${project.path}|${mode}`} project={project} kind={mode} />
+        <PixelEditor key={`${project.path}|${mode}|${revision}`} project={project} kind={mode} />
       ) : mode === "menus" || mode === "flows" ? (
         // One editor for both modes, so the open menu and the selected slot survive the switch.
-        <MenuEditor key={project.path} project={project} view={mode === "flows" ? "flow" : "design"} />
+        <MenuEditor key={`${project.path}|${revision}`} project={project} view={mode === "flows" ? "flow" : "design"} />
       ) : (
         <main className="canvas-backdrop relative grid min-w-0 place-items-center overflow-hidden">
           <AnimatePresence mode="wait">
@@ -100,6 +108,8 @@ export function Workspace({ project }: { project: ProjectInfo }) {
           </AnimatePresence>
         </main>
       )}
+
+      <LibraryDialog project={project} />
 
       <footer className="flex h-7 items-center gap-3 border-t px-3 font-mono text-[11px] text-muted-foreground">
         <span>MC {manifest.mcVersion}</span>

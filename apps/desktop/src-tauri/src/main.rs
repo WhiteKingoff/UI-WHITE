@@ -40,6 +40,12 @@ fn remember(app: &AppHandle, dir: &Path, manifest: &ProjectManifest) {
     }
 }
 
+/// Where the asset library keeps its packs; addressed like a project folder.
+#[tauri::command]
+fn library_dir(app: AppHandle) -> CmdResult<String> {
+    Ok(app.path().app_data_dir().map_err(err)?.join("library").to_string_lossy().into_owned())
+}
+
 #[tauri::command]
 fn default_projects_dir(app: AppHandle) -> CmdResult<String> {
     let dir = app
@@ -124,6 +130,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             default_projects_dir,
+            library_dir,
             create_project,
             open_project,
             list_recent,

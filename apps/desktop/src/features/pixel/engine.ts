@@ -68,6 +68,9 @@ interface Wasm {
   nx_layer_import_png(id: number, namePtr: number, nameLen: number, ptr: number, len: number): number;
   nx_export(target: number, ptr: number, len: number): number;
   nx_import_deluxemenus(ptr: number, len: number): number;
+  nx_library_build(ptr: number, len: number): number;
+  nx_library_info(ptr: number, len: number): number;
+  nx_library_install(ptr: number, len: number): number;
   nx_mc_atlas(ptr: number, len: number, icon: number): number;
   nx_font_load(ptr: number, len: number): number;
   nx_font_clear(): void;
@@ -107,6 +110,11 @@ const ERROR_KEYS: Record<number, string> = {
   110: "notAJar",
   111: "noItems",
   112: "noFont",
+  120: "packFormat",
+  121: "packTooNew",
+  122: "packBadName",
+  123: "packDuplicate",
+  124: "packEmpty",
 };
 
 /** `key` maps to an i18n message under `pixel.errors`. */
@@ -452,6 +460,82 @@ export interface ImportResult {
 export function importDeluxeMenus(files: { name: string; text: string }[], taken: string[]): ImportResult {
   check(withBytes(encoder.encode(JSON.stringify({ files, taken })), (p, n) => w().nx_import_deluxemenus(p, n)));
   return JSON.parse(decoder.decode(takeResult())) as ImportResult;
+}
+
+/** What an asset pack can hold (crates/nx-library). */
+export const ASSET_KINDS = ["texture", "icon", "menu", "palette"] as const;
+export type AssetKind = (typeof ASSET_KINDS)[number];
+
+export interface PackManifest {
+  format: number;
+  name: string;
+  author: string;
+  version: string;
+  license: string;
+  description: string;
+  tags: string[];
+  /** Unix seconds. */
+  created: number;
+  contents: { kind: AssetKind; name: string; size: number }[];
+}
+
+/** `[u32 length][JSON][parts…]`: how binary data goes into the engine alongside a JSON header. */
+function frame(head: unknown, parts: Uint8Array[]): Uint8Array {
+  const json = encoder.encode(JSON.stringify(head));
+  const out = new Uint8Array(4 + json.length + parts.reduce((n, p) => n + p.length, 0));
+  new DataView(out.buffer).setUint32(0, json.length, true);
+  out.set(json, 4);
+  let at = 4 + json.length;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.length;
+  }
+  return out;
+}
+
+const blob = () => new Uint8Array(w().memory.buffer, w().nx_blob_ptr(), w().nx_blob_len()).slice();
+
+/** Writes a `.nxpack`. Fields of `manifest` it fills itself (format, contents) may be left out. */
+export function buildPack(
+  manifest: Partial<PackManifest>,
+  assets: { kind: AssetKind; name: string; bytes: Uint8Array }[],
+  preview: Uint8Array | null,
+): Uint8Array {
+  const pre = preview ?? new Uint8Array();
+  const head = { manifest, preview: pre.length, assets: assets.map((a) => ({ kind: a.kind, name: a.name, len: a.bytes.length })) };
+  check(withBytes(frame(head, [pre, ...assets.map((a) => a.bytes)]), (p, n) => w().nx_library_build(p, n)));
+  return takeResult();
+}
+
+/** Reads a pack's manifest and preview; throws an `EngineError` when it is not a pack. */
+export function packInfo(pack: Uint8Array): { manifest: PackManifest; preview: Uint8Array | null } {
+  check(withBytes(pack, (p, n) => w().nx_library_info(p, n)));
+  const manifest = JSON.parse(decoder.decode(takeResult())) as PackManifest;
+  const preview = blob();
+  return { manifest, preview: preview.length > 0 ? preview : null };
+}
+
+export interface InstallPlan {
+  /** Project-relative paths with their contents. */
+  files: { path: string; bytes: Uint8Array }[];
+  /** Entries for `palettes/palettes.json`. */
+  palettes: unknown[];
+  /** Assets that got another name because theirs was taken. */
+  renamed: { kind: AssetKind; from: string; to: string }[];
+}
+
+/** What installing `pack` into a project that already has `taken` would write. Nothing is written here. */
+export function planInstall(pack: Uint8Array, taken: Record<AssetKind, string[]>): InstallPlan {
+  check(withBytes(frame(taken, [pack]), (p, n) => w().nx_library_install(p, n)));
+  const head = JSON.parse(decoder.decode(takeResult())) as { files: [string, number][]; palettes: unknown[]; renamed: InstallPlan["renamed"] };
+  const bytes = blob();
+  let at = 0;
+  const files = head.files.map(([path, len]) => {
+    const part = bytes.subarray(at, at + len);
+    at += len;
+    return { path, bytes: part };
+  });
+  return { files, palettes: head.palettes, renamed: head.renamed };
 }
 
 /** Target codes of `nx_export`. */

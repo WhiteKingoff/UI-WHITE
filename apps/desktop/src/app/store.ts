@@ -17,6 +17,9 @@ interface AppState {
   mode: Mode;
   paletteOpen: boolean;
   newProjectOpen: boolean;
+  libraryOpen: boolean;
+  /** Goes up when something outside the editors (the library) changed project files: editors reload. */
+  assetsRevision: number;
 
   setTheme(theme: Theme): void;
   setLocale(locale: Locale): void;
@@ -24,6 +27,8 @@ interface AppState {
   setMode(mode: Mode): void;
   setPaletteOpen(open: boolean): void;
   setNewProjectOpen(open: boolean): void;
+  setLibraryOpen(open: boolean): void;
+  assetsChanged(): void;
 }
 
 export const useApp = create<AppState>()(
@@ -35,6 +40,8 @@ export const useApp = create<AppState>()(
       mode: "textures",
       paletteOpen: false,
       newProjectOpen: false,
+      libraryOpen: false,
+      assetsRevision: 0,
 
       setTheme: (theme) => set({ theme }),
       setLocale: (locale) => set({ locale }),
@@ -42,6 +49,8 @@ export const useApp = create<AppState>()(
       setMode: (mode) => set({ mode }),
       setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
       setNewProjectOpen: (newProjectOpen) => set({ newProjectOpen }),
+      setLibraryOpen: (libraryOpen) => set({ libraryOpen }),
+      assetsChanged: () => set((s) => ({ assetsRevision: s.assetsRevision + 1 })),
     }),
     {
       name: "ui-white.prefs",

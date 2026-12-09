@@ -86,6 +86,12 @@ export function useCommands(): Command[] {
         hotkey: "mod+shift+w",
         run: () => app().setProject(null),
       });
+      list.push({
+        id: "library.open",
+        group: "project",
+        title: t("library.open"),
+        run: () => app().setLibraryOpen(true),
+      });
       MODES.forEach((mode, i) =>
         list.push({
           id: `view.${mode}`,

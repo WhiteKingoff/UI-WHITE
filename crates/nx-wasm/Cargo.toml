@@ -13,6 +13,7 @@ nx-pixel = { path = "../nx-pixel" }
 nx-ir = { path = "../nx-ir" }
 nx-export = { path = "../nx-export" }
 nx-import = { path = "../nx-import" }
+nx-library = { path = "../nx-library" }
 nx-pack = { path = "../nx-pack" }
 nx-mcassets = { path = "../nx-mcassets" }
 serde.workspace = true
