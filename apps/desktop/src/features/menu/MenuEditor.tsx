@@ -1,4 +1,4 @@
-import { FileInput, FileOutput, LayoutGrid, Plus, Redo2, Trash2, Undo2 } from "lucide-react";
+import { FileInput, FileOutput, Gamepad2, LayoutGrid, Plus, Redo2, Trash2, Undo2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -22,6 +22,7 @@ import { FlowPanel } from "./Flow";
 import templates from "./templates.json";
 import { ItemInspector, MenuSettings } from "./Inspector";
 import { MenuCanvas } from "./MenuCanvas";
+import { PlayMode } from "./PlayMode";
 import { addState, clearSlot, type Item, itemsAt, type Menu, MENUS_DIR, moveSlot, moveState, newItem, newMenu, normalizeMenu, parseMenu, serializeMenu, setRows, toggleSlot, updateItem } from "./model";
 
 const SAVE_DELAY_MS = 600;
@@ -141,6 +142,8 @@ export function MenuEditor({ project, view = "design" }: { project: ProjectInfo;
   const [background, setBackground] = useState<string | null>(null);
   const [exported, setExported] = useState<ExportResult | null>(null);
   const [imported, setImported] = useState<ImportResult | null>(null);
+  /** The play window is open over the editor. */
+  const [playing, setPlaying] = useState(false);
   const importInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
     void restoreMcAssets();
@@ -408,8 +411,9 @@ export function MenuEditor({ project, view = "design" }: { project: ProjectInfo;
       if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
       const mod = isMac ? e.metaKey : e.ctrlKey;
       const current = live.current.menu;
-      if (!current) return;
-      if (mod && e.code === "KeyZ") travel(e.shiftKey ? "redo" : "undo");
+      if (!current || playing) return;
+      if (e.code === "F5") setPlaying(true);
+      else if (mod && e.code === "KeyZ") travel(e.shiftKey ? "redo" : "undo");
       else if (mod && e.code === "KeyY") travel("redo");
       else if (mod && e.code === "KeyS") void flush();
       else if (!mod && (e.code === "Delete" || e.code === "Backspace") && selected !== null) commit(clearSlot(current, selected));
@@ -419,7 +423,7 @@ export function MenuEditor({ project, view = "design" }: { project: ProjectInfo;
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [travel, flush, commit, selected]);
+  }, [travel, flush, commit, selected, playing]);
 
   useEffect(() => {
     if (!confirmDelete) return;
@@ -516,6 +520,10 @@ export function MenuEditor({ project, view = "design" }: { project: ProjectInfo;
                 {menu.id} · {menu.rows * 9} · {saved ? t("pixel.saved") : t("pixel.unsaved")}
               </span>
               <div className="flex-1" />
+              <Button size="sm" variant="outline" title={`${t("menu.play.open")} (F5)`} onClick={() => setPlaying(true)}>
+                <Gamepad2 data-icon="inline-start" />
+                {t("menu.play.open")}
+              </Button>
               <Button size="sm" onClick={() => void runExport()}>
                 <FileOutput data-icon="inline-start" />
                 {t("menu.export")}
@@ -625,6 +633,7 @@ export function MenuEditor({ project, view = "design" }: { project: ProjectInfo;
       </aside>
       )}
 
+      {playing && menu && <PlayMode project={project} start={menu} ids={ids} onClose={() => setPlaying(false)} />}
       <NewMenuDialog open={newOpen} taken={ids} onOpenChange={setNewOpen} onCreate={(id, title, template) => void create(id, title, template)} />
       <ExportDialog
         project={project.path}

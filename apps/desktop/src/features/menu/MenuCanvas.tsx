@@ -4,7 +4,8 @@ import { shortId } from "@/features/assets/mc";
 import { stripGlyphs, useTitleArt } from "@/features/assets/pack";
 import { cn } from "@/lib/utils";
 import { McText } from "./mctext";
-import { COLUMNS, type Item, itemsAt, type Menu } from "./model";
+import { type Click, COLUMNS, type Item, itemsAt, type Menu } from "./model";
+import { clickOf } from "./simulate";
 
 /** CSS pixels per GUI pixel. The vanilla container is 176 GUI pixels wide. */
 const SCALE = 3;
@@ -66,6 +67,7 @@ export function MenuCanvas({
   onMove,
   onToggle,
   onBackgroundMove,
+  play,
 }: {
   menu: Menu;
   /** Object URL of the background texture, if one is set and loaded. */
@@ -82,6 +84,8 @@ export function MenuCanvas({
   onToggle(slot: number): void;
   /** Alt+drag: the background's new offset, once the drag ends. */
   onBackgroundMove?(x: number, y: number): void;
+  /** Playing instead of editing: slots take clicks the way the game does, nothing can be moved. */
+  play?: { onClick(slot: number, click: Click): void; onHover(slot: number | null): void };
 }) {
   const [dragOver, setDragOver] = useState<number | null>(null);
   const [backgroundSize, setBackgroundSize] = useState<{ width: number; height: number } | null>(null);
@@ -167,20 +171,30 @@ export function MenuCanvas({
           <button
             key={slot}
             type="button"
-            draggable={!!item}
+            draggable={!play && !!item}
             aria-label={`${slot}${item ? ` · ${shortId(item.material)}` : ""}`}
-            title={item ? `${shortId(item.material)} · ${slot}` : String(slot)}
+            title={play ? undefined : item ? `${shortId(item.material)} · ${slot}` : String(slot)}
             className={cn(
-              "absolute outline-none",
+              "group absolute outline-none",
+              play && "cursor-default",
               !custom && "bg-[#8B8B8B] shadow-[inset_3px_3px_0_#373737,inset_-3px_-3px_0_#fff]",
               sameItem && "z-10 ring-2 ring-primary/70",
               slot === selected && (accent ? "z-20 ring-[3px] ring-orange-400" : "z-20 ring-[3px] ring-primary"),
               dragOver === slot && "z-20 ring-[3px] ring-white",
-              "hover:brightness-110 focus-visible:ring-[3px] focus-visible:ring-primary",
+              !play && "hover:brightness-110 focus-visible:ring-[3px] focus-visible:ring-primary",
             )}
             style={{ left: px(7 + (slot % COLUMNS) * 18), top: px(17 + Math.floor(slot / COLUMNS) * 18), width: px(18), height: px(18) }}
-            onClick={(e) => (e.shiftKey && selectedItem ? onToggle(slot) : onSelect(slot))}
-            onDoubleClick={() => !item && onCreate(slot)}
+            onClick={(e) => !play && (e.shiftKey && selectedItem ? onToggle(slot) : onSelect(slot))}
+            onDoubleClick={() => !play && !item && onCreate(slot)}
+            onMouseDown={(e) => {
+              const click = play && clickOf(e.button, e.shiftKey);
+              if (!click) return;
+              e.preventDefault();
+              play.onClick(slot, click);
+            }}
+            onContextMenu={(e) => play && e.preventDefault()}
+            onMouseEnter={() => play?.onHover(slot)}
+            onMouseLeave={() => play?.onHover(null)}
             onDragStart={(e) => {
               e.dataTransfer.setData("application/x-nx-slot", String(slot));
               e.dataTransfer.effectAllowed = "move";
@@ -208,7 +222,9 @@ export function MenuCanvas({
                 <ItemTile item={item} />
               </span>
             )}
-            {states.length > 1 && (
+            {/* The game's hover highlight: a white wash over the slot, item included. */}
+            {play && <span className="pointer-events-none absolute bg-white/45 opacity-0 group-hover:opacity-100" style={{ inset: px(1) }} />}
+            {!play && states.length > 1 && (
               <span className="pointer-events-none absolute top-0 left-0 z-10 bg-primary px-1 font-mono text-[10px] leading-[14px] text-primary-foreground">{states.length}</span>
             )}
           </button>
