@@ -21,6 +21,10 @@ pub struct Menu {
     pub rows: u8,
     /// Name of a texture sprite drawn behind the slots, if any.
     pub background: Option<String>,
+    /// Where the background's top-left corner sits, relative to the window's:
+    /// negative values let a frame or a banner reach past the window.
+    pub background_x: i16,
+    pub background_y: i16,
     pub items: Vec<Item>,
     /// Run when the menu opens and when it closes.
     pub on_open: Vec<Action>,
@@ -36,6 +40,8 @@ impl Default for Menu {
             command: String::new(),
             rows: 3,
             background: None,
+            background_x: 0,
+            background_y: 0,
             items: Vec::new(),
             on_open: Vec::new(),
             on_close: Vec::new(),

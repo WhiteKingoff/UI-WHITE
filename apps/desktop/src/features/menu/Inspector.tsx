@@ -40,6 +40,9 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   );
 }
 
+/** A background may stick out of the window, but no further than a glyph is wide. */
+const offset = (value: number) => (Number.isFinite(value) ? Math.round(Math.min(256, Math.max(-256, value))) : 0);
+
 const selectClass =
   "h-8 w-full rounded-md border bg-background px-1.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
@@ -100,6 +103,17 @@ export function MenuSettings({
             ))}
           </select>
         </Field>
+        {menu.background && (
+          <div className="grid grid-cols-2 gap-2">
+            <Field label={t("menu.backgroundX")}>
+              <Input type="number" className="font-mono" step={1} value={menu.backgroundX} onChange={(e) => onChange({ backgroundX: offset(e.target.valueAsNumber) })} />
+            </Field>
+            <Field label={t("menu.backgroundY")}>
+              <Input type="number" className="font-mono" step={1} value={menu.backgroundY} onChange={(e) => onChange({ backgroundY: offset(e.target.valueAsNumber) })} />
+            </Field>
+            <span className="col-span-2 text-[11px] leading-snug text-muted-foreground/80">{t("menu.backgroundOffsetHint")}</span>
+          </div>
+        )}
         <PackField />
         <GlyphPalette onInsert={(glyph) => onChange({ title: insertGlyph(menu.title, glyph) })} />
       </div>

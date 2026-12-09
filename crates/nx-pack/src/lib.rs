@@ -13,6 +13,10 @@
 //! The game measures a bitmap glyph up to its last non-transparent column, so the
 //! "move back" distance depends on the pixels, not on the image width.
 //!
+//! A background may sit elsewhere than the window's corner (a frame around the
+//! window, a banner above it): x changes the shifts, y changes the ascent, so one
+//! texture shown at two heights becomes two glyphs.
+//!
 //! The glyphs can be delivered in several ways ([`Delivery`]): as a standalone
 //! resource pack, or as glyph definitions for a plugin that builds the pack itself.
 
@@ -71,16 +75,26 @@ pub struct Texture<'a> {
     pub rgba: &'a [u8],
 }
 
-/// One background texture that passed every check.
+/// One background texture at one height that passed every check.
 pub(crate) struct Glyph {
     /// 1-based, in order of first use; names the file (`gui_1.png`) and the glyph id.
     pub index: usize,
     pub png: Vec<u8>,
     pub height: u32,
-    /// How far the cursor must move after the glyph to land on [`TITLE_X`] (negative).
-    pub back: i32,
+    /// [`GLYPH_ASCENT`] for a picture at the window's top edge, more for one above it.
+    pub ascent: i32,
     /// The picture is drawn where the game writes "Inventory".
     pub covers_label: bool,
+}
+
+/// A glyph at one horizontal position: what a title writes before the menu's name.
+pub(crate) struct Placement {
+    /// Position in the glyph list.
+    pub glyph: usize,
+    /// Cursor move before the glyph: from [`TITLE_X`] to the picture's left edge.
+    pub lead: i32,
+    /// Cursor move after the glyph, back to [`TITLE_X`].
+    pub back: i32,
 }
 
 /// A small picture typed as one character in chat, a prefix or a scoreboard: a
@@ -164,89 +178,105 @@ fn visible_width(t: &Texture) -> u32 {
 
 /// Pixels inside the container window that are not fully opaque: the game's own
 /// chest texture shows through them. A few pixels in each corner may be cut away
-/// for rounded corners.
-fn see_through(t: &Texture, rows: u32) -> usize {
-    let window = (114 + rows * 18) as usize;
-    let (w, h, tw) = (t.width.min(176) as usize, (t.height as usize).min(window), t.width as usize);
-    // Below a shorter picture the game's own texture shows on purpose (some packs draw
-    // only the menu part), so only the picture itself is checked.
-    (0..h)
-        .flat_map(|y| (0..w).map(move |x| (x, y)))
-        .filter(|&(x, y)| x.min(175 - x) + y.min(window - 1 - y) >= 3 && t.rgba[(y * tw + x) * 4 + 3] != 255)
+/// for rounded corners. `(x, y)` is where the picture's corner sits in the window.
+fn see_through(t: &Texture, rows: u32, x: i32, y: i32) -> usize {
+    let window = 114 + rows as i32 * 18;
+    let (w, h) = (t.width as i32, t.height as i32);
+    // Where the picture leaves the window uncovered the game's own texture shows on
+    // purpose (some packs draw only the menu part), so only the picture is checked.
+    (0..window)
+        .flat_map(|wy| (0..176).map(move |wx| (wx, wy)))
+        .filter(|&(wx, wy)| {
+            let (tx, ty) = (wx - x, wy - y);
+            (0..w).contains(&tx)
+                && (0..h).contains(&ty)
+                && wx.min(175 - wx) + wy.min(window - 1 - wy) >= 3
+                && t.rgba[((ty * w + tx) * 4 + 3) as usize] != 255
+        })
         .count()
 }
 
-/// Whether the texture reaches the "Inventory" label the game draws above the
+/// Whether the picture reaches the "Inventory" label the game draws above the
 /// player's inventory, at 94 pixels from the bottom of the window.
-fn covers_inventory_label(t: &Texture, rows: u32) -> bool {
-    t.height > 114 + rows * 18 - 94
+fn covers_inventory_label(t: &Texture, rows: u32, x: i32, y: i32) -> bool {
+    y + t.height as i32 > 114 + rows as i32 * 18 - 94 && x < 176 && x + t.width as i32 > TITLE_X
 }
 
-/// Checks every referenced texture once. Returns the usable glyphs and, per menu id,
-/// the position of its glyph in that list.
-fn collect(menus: &[Menu], textures: &[Texture], warnings: &mut Vec<Warning>) -> (Vec<Glyph>, BTreeMap<String, usize>) {
-    let mut glyphs = Vec::new();
+/// Checks every referenced texture once. Returns the usable glyphs, the placements
+/// and, per menu id, the position of its placement.
+fn collect(menus: &[Menu], textures: &[Texture], warnings: &mut Vec<Warning>) -> (Vec<Glyph>, Vec<Placement>, BTreeMap<String, usize>) {
+    let mut glyphs: Vec<Glyph> = Vec::new();
+    let mut placements: Vec<Placement> = Vec::new();
     let mut by_menu = BTreeMap::new();
-    // One glyph per texture, however many menus share it.
-    let mut seen: BTreeMap<&str, Option<usize>> = BTreeMap::new();
+    // Each texture is checked and encoded once, however many menus share it.
+    let mut checked: BTreeMap<&str, Option<(&Texture, Vec<u8>, u32)>> = BTreeMap::new();
+    let mut glyph_of: BTreeMap<(&str, i32), usize> = BTreeMap::new();
+    let mut warned = std::collections::BTreeSet::new();
 
     for menu in menus {
         let Some(name) = menu.background.as_deref() else { continue };
-        let slot = *seen.entry(name).or_insert_with(|| {
+        let size = |t: &Texture| format!("{}×{}", t.width, t.height);
+        let usable = checked.entry(name).or_insert_with(|| {
             let mut warn = |code, detail: String| {
                 warnings.push(Warning { code, menu: menu.id.clone(), item: None, detail });
                 None
             };
-            let size = |t: &Texture| format!("{}×{}", t.width, t.height);
             match textures.iter().find(|t| t.name == name) {
                 None => warn("textureMissing", name.to_string()),
                 Some(t) if t.width > MAX_GLYPH || t.height > MAX_GLYPH => warn("textureTooLarge", size(t)),
-                Some(t) if t.height < GLYPH_ASCENT => warn("textureTooSmall", size(t)),
                 Some(t) => match (visible_width(t), nx_pixel::encode_png(t.width, t.height, t.rgba)) {
                     (0, _) => warn("textureEmpty", name.to_string()),
                     (_, Err(e)) => warn("textureMissing", e.to_string()),
-                    (width, Ok(png)) => {
-                        let rows = u32::from(menu.rows).clamp(1, 6);
-                        let holes = see_through(t, rows);
-                        if holes > 0 {
-                            warnings.push(Warning { code: "textureSeeThrough", menu: menu.id.clone(), item: None, detail: format!("{name}: {holes}") });
-                        }
-                        // After the −8 shift the glyph advances by width + 1; land back on TITLE_X.
-                        glyphs.push(Glyph {
-                            index: glyphs.len() + 1,
-                            png,
-                            height: t.height,
-                            back: TITLE_X - (width as i32 + 1),
-                            covers_label: covers_inventory_label(t, rows),
-                        });
-                        Some(glyphs.len() - 1)
-                    }
+                    (width, Ok(png)) => Some((t, png, width)),
                 },
             }
         });
-        if let Some(position) = slot {
-            by_menu.insert(menu.id.clone(), position);
+        let Some((t, png, width)) = usable else { continue };
+        let (x, y) = (i32::from(menu.background_x), i32::from(menu.background_y));
+        let ascent = GLYPH_ASCENT as i32 - y;
+        // The game refuses a glyph whose ascent is larger than its height: the picture
+        // has to reach down to the title line.
+        if ascent > t.height as i32 {
+            warnings.push(Warning { code: "textureTooSmall", menu: menu.id.clone(), item: None, detail: size(t) });
+            continue;
         }
+        let rows = u32::from(menu.rows).clamp(1, 6);
+        let holes = see_through(t, rows, x, y);
+        if holes > 0 && warned.insert(name) {
+            warnings.push(Warning { code: "textureSeeThrough", menu: menu.id.clone(), item: None, detail: format!("{name}: {holes}") });
+        }
+        let glyph = *glyph_of.entry((name, ascent)).or_insert_with(|| {
+            glyphs.push(Glyph { index: glyphs.len() + 1, png: png.clone(), height: t.height, ascent, covers_label: false });
+            glyphs.len() - 1
+        });
+        glyphs[glyph].covers_label |= covers_inventory_label(t, rows, x, y);
+        // From TITLE_X to the picture's edge; the glyph then advances by width + 1.
+        let (lead, back) = (x - TITLE_X, TITLE_X - (x + *width as i32 + 1));
+        let position = placements.iter().position(|p| p.glyph == glyph && p.lead == lead).unwrap_or_else(|| {
+            placements.push(Placement { glyph, lead, back });
+            placements.len() - 1
+        });
+        by_menu.insert(menu.id.clone(), position);
     }
-    (glyphs, by_menu)
+    (glyphs, placements, by_menu)
 }
 
 /// Builds everything needed to show the menus' background textures and the symbols.
 pub fn build(delivery: Delivery, settings: &PackSettings, menus: &[Menu], textures: &[Texture], symbols: &[Symbol]) -> Pack {
     let mut pack = Pack::default();
-    let (glyphs, by_menu) = collect(menus, textures, &mut pack.warnings);
+    let (glyphs, placements, by_menu) = collect(menus, textures, &mut pack.warnings);
     let signs = collect_symbols(symbols, &mut pack.warnings);
     if glyphs.is_empty() && signs.is_empty() {
         return pack;
     }
 
-    // What to write in a title for "the glyph at this position": shift, glyph, shift back.
+    // What a title writes for each placement: shift, glyph, shift back.
     let prefix: Vec<String> = match delivery {
-        Delivery::Vanilla => vanilla::render(settings, &glyphs, &signs, &mut pack),
-        Delivery::Nexo => plugins::nexo(settings, &glyphs, &signs, &mut pack),
-        Delivery::Oraxen => plugins::oraxen(settings, &glyphs, &signs, &mut pack),
-        Delivery::ItemsAdder => plugins::itemsadder(settings, &glyphs, &signs, &mut pack),
-        Delivery::CraftEngine => craftengine::render(settings, &glyphs, &signs, &mut pack),
+        Delivery::Vanilla => vanilla::render(settings, &glyphs, &placements, &signs, &mut pack),
+        Delivery::Nexo => plugins::nexo(settings, &glyphs, &placements, &signs, &mut pack),
+        Delivery::Oraxen => plugins::oraxen(settings, &glyphs, &placements, &signs, &mut pack),
+        Delivery::ItemsAdder => plugins::itemsadder(settings, &glyphs, &placements, &signs, &mut pack),
+        Delivery::CraftEngine => craftengine::render(settings, &glyphs, &placements, &signs, &mut pack),
     };
     if prefix.is_empty() {
         return pack;

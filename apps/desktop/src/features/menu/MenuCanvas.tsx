@@ -81,7 +81,10 @@ export function MenuCanvas({
   onToggle(slot: number): void;
 }) {
   const [dragOver, setDragOver] = useState<number | null>(null);
+  const [backgroundSize, setBackgroundSize] = useState<{ width: number; height: number } | null>(null);
   const height = 114 + menu.rows * 18;
+  // The menu's own background, where it reaches past the window.
+  const bg = background && backgroundSize ? { x: menu.backgroundX, y: menu.backgroundY, ...backgroundSize } : null;
   const selectedItem = shown === null ? undefined : menu.items.find((i) => i.id === shown);
   // Characters from the server pack's font: usually the menu's own background.
   const art = useTitleArt(menu.title);
@@ -94,16 +97,23 @@ export function MenuCanvas({
         width: px(176),
         height: px(height),
         // Pack backgrounds are often larger than the window: make room so nothing is cut off.
-        marginTop: px(Math.max(0, -(6 + (art?.y ?? 0)))),
-        marginLeft: px(Math.max(0, -(8 + (art?.x ?? 0)))),
-        marginRight: px(Math.max(0, 8 + (art?.x ?? 0) + (art?.width ?? 0) - 176)),
-        marginBottom: px(Math.max(0, 6 + (art?.y ?? 0) + (art?.height ?? 0) - height)),
+        marginTop: px(Math.max(0, -(6 + (art?.y ?? 0)), -(bg?.y ?? 0))),
+        marginLeft: px(Math.max(0, -(8 + (art?.x ?? 0)), -(bg?.x ?? 0))),
+        marginRight: px(Math.max(0, 8 + (art?.x ?? 0) + (art?.width ?? 0) - 176, bg ? bg.x + bg.width - 176 : 0)),
+        marginBottom: px(Math.max(0, 6 + (art?.y ?? 0) + (art?.height ?? 0) - height, bg ? bg.y + bg.height - height : 0)),
       }}
       onPointerDown={(e) => e.target === e.currentTarget && onSelect(null)}
     >
       {custom ? (
         background && (
-        <img src={background} alt="" draggable={false} className="pixelated pointer-events-none absolute top-0 left-0 max-w-none origin-top-left" style={{ transform: `scale(${SCALE})` }} />
+        <img
+          src={background}
+          alt=""
+          draggable={false}
+          className="pixelated pointer-events-none absolute max-w-none origin-top-left"
+          style={{ left: px(menu.backgroundX), top: px(menu.backgroundY), transform: `scale(${SCALE})` }}
+          onLoad={(e) => setBackgroundSize({ width: e.currentTarget.naturalWidth, height: e.currentTarget.naturalHeight })}
+        />
         )
       ) : (
         <div className="pointer-events-none absolute inset-0 rounded-[9px] border-[3px] border-[#1b1b1b] bg-[#C6C6C6] shadow-[inset_3px_3px_0_#fff,inset_-3px_-3px_0_#555]" />

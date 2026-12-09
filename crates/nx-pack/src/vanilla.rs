@@ -1,7 +1,7 @@
 //! A standalone resource pack: the glyphs live in the default font, so the
 //! characters work in any plugin's plain-text title.
 
-use crate::{Glyph, Pack, PackSettings, Sign, GLYPH_ASCENT, TITLE_X};
+use crate::{Glyph, Pack, PackSettings, Placement, Sign};
 use nx_ir::Warning;
 
 /// Languages whose "Inventory" label the pack blanks out when a background covers it.
@@ -50,21 +50,44 @@ fn json_string(text: &str) -> String {
     out
 }
 
-/// Writes the pack files and returns the title prefix for each glyph.
+/// Writes the pack files and returns the title prefix for each placement.
 ///
-/// Characters: `codepoint_start` is the shared −8 shift, then each glyph takes two
-/// (the image and its own shift back).
-pub(crate) fn render(settings: &PackSettings, glyphs: &[Glyph], signs: &[Sign], pack: &mut Pack) -> Vec<String> {
-    let shift = settings.codepoint_start;
-    let image = |g: &Glyph| shift + g.index as u32 * 2 - 1;
-    let back = |g: &Glyph| shift + g.index as u32 * 2;
-    if shift + glyphs.len() as u32 * 2 > LAST_CODEPOINT {
+/// Characters are handed out from `codepoint_start` in order of first use: each
+/// placement needs its lead shift, its image and its shift back, and a shift by the
+/// same distance or an image already handed out is reused. With every background at
+/// the window corner that is: the shared −8 shift, then image and shift back per glyph.
+pub(crate) fn render(settings: &PackSettings, glyphs: &[Glyph], placements: &[Placement], signs: &[Sign], pack: &mut Pack) -> Vec<String> {
+    let start = settings.codepoint_start;
+    let mut next = start;
+    let mut shifts: Vec<(i32, u32)> = Vec::new();
+    let mut images: Vec<Option<u32>> = vec![None; glyphs.len()];
+    let mut shift = |advance: i32, next: &mut u32| {
+        if let Some(&(_, c)) = shifts.iter().find(|s| s.0 == advance) {
+            return c;
+        }
+        shifts.push((advance, *next));
+        *next += 1;
+        *next - 1
+    };
+    let mut chars = Vec::new();
+    for p in placements {
+        let lead = shift(p.lead, &mut next);
+        let image = *images[p.glyph].get_or_insert_with(|| {
+            next += 1;
+            next - 1
+        });
+        let back = shift(p.back, &mut next);
+        chars.push((lead, image, back));
+    }
+    if next > LAST_CODEPOINT + 1 {
         pack.warnings.push(Warning { code: "outOfCodepoints", menu: String::new(), item: None, detail: String::new() });
         return Vec::new();
     }
 
     // A symbol keeps its character for good, so one that would collide is left out.
-    let taken = shift..=shift + glyphs.len() as u32 * 2;
+    // The first character stays reserved even without backgrounds: a symbol must not
+    // take it and then lose it once a menu gets one.
+    let taken = start..next.max(start + 1);
     let mut used = std::collections::BTreeSet::new();
     let signs: Vec<&Sign> = signs
         .iter()
@@ -77,16 +100,16 @@ pub(crate) fn render(settings: &PackSettings, glyphs: &[Glyph], signs: &[Sign], 
         })
         .collect();
 
-    let mut advances = vec![format!("\"{}\": {}", escape(shift), -TITLE_X)];
-    advances.extend(glyphs.iter().map(|g| format!("\"{}\": {}", escape(back(g)), g.back)));
+    let advances: Vec<String> = shifts.iter().map(|&(advance, c)| format!("\"{}\": {advance}", escape(c))).collect();
     let mut providers = vec![format!("    {{ \"type\": \"space\", \"advances\": {{ {} }} }}", advances.join(", "))];
-    providers.extend(glyphs.iter().map(|g| {
+    providers.extend(glyphs.iter().zip(&images).map(|(g, image)| {
         format!(
-            "    {{ \"type\": \"bitmap\", \"file\": \"{}:font/gui_{}.png\", \"ascent\": {GLYPH_ASCENT}, \"height\": {}, \"chars\": [\"{}\"] }}",
+            "    {{ \"type\": \"bitmap\", \"file\": \"{}:font/gui_{}.png\", \"ascent\": {}, \"height\": {}, \"chars\": [\"{}\"] }}",
             settings.namespace,
             g.index,
+            g.ascent,
             g.height,
-            escape(image(g))
+            escape(image.unwrap_or_default())
         )
     }));
     providers.extend(signs.iter().map(|s| {
@@ -131,7 +154,7 @@ pub(crate) fn render(settings: &PackSettings, glyphs: &[Glyph], signs: &[Sign], 
     }
 
     let ch = |cp: u32| char::from_u32(cp).unwrap_or(' ');
-    glyphs.iter().map(|g| format!("{}{}{}", ch(shift), ch(image(g)), ch(back(g)))).collect()
+    chars.iter().map(|&(lead, image, back)| format!("{}{}{}", ch(lead), ch(image), ch(back))).collect()
 }
 
 #[cfg(test)]
@@ -192,6 +215,44 @@ mod tests {
         let (w, h, pixels) = nx_pixel::decode_png(gui_1).unwrap();
         assert_eq!((w, h, pixels), (176, 166, full));
         assert!(pack.zip().unwrap().starts_with(b"PK"));
+    }
+
+    #[test]
+    fn backgrounds_reach_past_the_window() {
+        let frame = image(204, 190, 204);
+        let textures = [Texture { name: "Frame", width: 204, height: 190, rgba: &frame }];
+        let at = |id: &str, x: i16, y: i16| nx_ir::Menu { background_x: x, background_y: y, ..menu(id, Some("Frame")) };
+        // A frame 14 pixels past the left edge and 12 above the top, like a hub menu;
+        // the same texture at the corner; at the first one's x but the corner's height;
+        // and one pushed so high that it no longer reaches the title line.
+        let menus = [at("a", -14, -12), at("b", 0, 0), at("c", -14, 0), at("d", 0, -200)];
+        let pack = build(Delivery::Vanilla, &settings(), &menus, &textures, &[]);
+
+        let warnings: Vec<(&str, &str, &str)> = pack.warnings.iter().map(|w| (w.code, w.menu.as_str(), w.detail.as_str())).collect();
+        assert_eq!(warnings, [("textureTooSmall", "d", "204×190"), ("inventoryLabelHidden", "", "")]);
+        // Two heights → two glyphs; shifts by the same distance share a character.
+        let font = String::from_utf8_lossy(&pack.files[1].1).into_owned();
+        assert!(font.contains("{ \"type\": \"space\", \"advances\": { \"\\uE000\": -22, \"\\uE002\": -183, \"\\uE003\": -8, \"\\uE005\": -197 } }"), "{font}");
+        assert!(font.contains("\"file\": \"daily:font/gui_1.png\", \"ascent\": 25, \"height\": 190, \"chars\": [\"\\uE001\"]"), "{font}");
+        assert!(font.contains("\"file\": \"daily:font/gui_2.png\", \"ascent\": 13, \"height\": 190, \"chars\": [\"\\uE004\"]"), "{font}");
+        // −22 = from x 8 to x −14; the glyph ends at −14 + 204 + 1 = 191, 183 back to 8.
+        assert_eq!(pack.titles["a"], "&f\u{E000}\u{E001}\u{E002}&r&8Shop");
+        assert_eq!(pack.titles["b"], "&f\u{E003}\u{E004}\u{E005}&r&8Shop");
+        assert_eq!(pack.titles["c"], "&f\u{E000}\u{E004}\u{E002}&r&8Shop");
+        assert!(!pack.titles.contains_key("d"));
+    }
+
+    #[test]
+    fn plugins_get_the_offsets_too() {
+        let frame = image(204, 190, 204);
+        let textures = [Texture { name: "Frame", width: 204, height: 190, rgba: &frame }];
+        let menus = [nx_ir::Menu { background_x: -14, background_y: -12, ..menu("a", Some("Frame")) }];
+        let ce = build(Delivery::CraftEngine, &settings(), &menus, &textures, &[]);
+        assert_eq!(ce.titles["a"], "&f<shift:-22><image:daily:gui_1><shift:-183>&r&8Shop");
+        assert!(String::from_utf8_lossy(&ce.files[1].1).contains("    height: 190\n    ascent: 25\n"));
+        let nexo = build(Delivery::Nexo, &settings(), &menus, &textures, &[]);
+        assert_eq!(nexo.titles["a"], "&f%nexo_shift_-22%%nexo_daily_gui_1%%nexo_shift_-183%&r&8Shop");
+        assert!(String::from_utf8_lossy(&nexo.files[0].1).contains("  ascent: 25\n  height: 190\n"));
     }
 
     #[test]
