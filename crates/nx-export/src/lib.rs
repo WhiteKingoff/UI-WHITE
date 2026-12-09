@@ -4,6 +4,7 @@
 //! server folder) with their contents, so the same code runs natively and in WASM.
 
 pub mod commandpanels;
+pub mod compass;
 pub mod deluxemenus;
 pub mod dialog;
 pub mod dialogmaster;

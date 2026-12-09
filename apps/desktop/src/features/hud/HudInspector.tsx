@@ -173,6 +173,16 @@ export function HudInspector({
         </Field>
       )}
 
+      {e.kind === "compass" && (
+        <>
+          <p className="text-xs leading-snug text-muted-foreground">{t("hud.compassHint")}</p>
+          <div className="grid grid-cols-2 gap-2">
+            <NumberField label={t("hud.compassLength")} value={e.length} min={2} max={64} onChange={(length) => onChange({ length: Math.round(length) })} />
+            <NumberField label={t("hud.compassSpace")} value={e.space} min={-16} max={64} onChange={(space) => onChange({ space: Math.round(space) })} />
+          </div>
+        </>
+      )}
+
       {e.kind === "bar" && (
         <>
           <Field label={t("hud.barFull")}>

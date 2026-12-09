@@ -273,10 +273,19 @@ fn better_hud(out: &mut HudExport, files: &mut Files, ns: &str, hud: &Hud) {
     let mut has_heads = false;
     let mut texts = false;
 
+    let mut compasses = Vec::new();
     for e in &hud.elements {
         let k = key(e);
+        if e.kind == HudKind::Compass {
+            // Not part of a layout: a compass is a file of its own, shown all the time.
+            if hud.popup.is_none() {
+                compasses.push(e);
+            }
+            continue;
+        }
         // Pictures first: the layout refers to them by name.
         match e.kind {
+            HudKind::Compass => {}
             HudKind::Image => {
                 let Some(r) = &e.sprite else { continue };
                 if files.animated(r) {
@@ -368,6 +377,7 @@ fn better_hud(out: &mut HudExport, files: &mut Files, ns: &str, hud: &Hud) {
         };
         layouts.map(&k, |y| {
             match e.kind {
+                HudKind::Compass => {}
                 HudKind::Image => y.map("images", |y| y.map("1", |y| entry(y, &k, e.layer))),
                 HudKind::Bar => y.map("images", |y| {
                     let mut n = 1;
@@ -440,7 +450,7 @@ fn better_hud(out: &mut HudExport, files: &mut Files, ns: &str, hud: &Hud) {
             }
         }
         y.map("layouts", |y| {
-            for (i, e) in hud.elements.iter().enumerate() {
+            for (i, e) in hud.elements.iter().filter(|e| e.kind != HudKind::Compass).enumerate() {
                 y.map(&(i + 1).to_string(), |y| {
                     y.string("name", &key(e));
                     y.map("gui", |y| {
@@ -457,10 +467,16 @@ fn better_hud(out: &mut HudExport, files: &mut Files, ns: &str, hud: &Hud) {
     });
 
     let dir = "plugins/BetterHud";
-    let folder = if hud.popup.is_some() { "popups" } else { "huds" };
-    out.files.push(ExportFile { path: format!("{dir}/{folder}/{id}.yml"), content: huds.finish() });
-    out.files.push(ExportFile { path: format!("{dir}/layouts/{id}.yml"), content: layouts.finish() });
-    out.files.push(ExportFile { path: format!("{dir}/images/{id}.yml"), content: images.finish() });
+    for e in &compasses {
+        out.files.push(ExportFile { path: format!("{dir}/compasses/{}.yml", key(e)), content: bh_compass(files, ns, &key(e), e, &mut out.warnings, &hud.id) });
+    }
+    // A HUD that is only compasses needs no HUD file of its own.
+    if hud.elements.iter().any(|e| e.kind != HudKind::Compass) {
+        let folder = if hud.popup.is_some() { "popups" } else { "huds" };
+        out.files.push(ExportFile { path: format!("{dir}/{folder}/{id}.yml"), content: huds.finish() });
+        out.files.push(ExportFile { path: format!("{dir}/layouts/{id}.yml"), content: layouts.finish() });
+        out.files.push(ExportFile { path: format!("{dir}/images/{id}.yml"), content: images.finish() });
+    }
     if has_heads {
         out.files.push(ExportFile { path: format!("{dir}/heads/{id}.yml"), content: heads.finish() });
     }
@@ -474,6 +490,72 @@ fn better_hud(out: &mut HudExport, files: &mut Files, ns: &str, hud: &Hud) {
         });
         out.files.push(ExportFile { path: format!("{dir}/texts/{ns}.yml"), content: y.finish() });
     }
+}
+
+/// A compass: BetterHud's `circle` type, with pictures drawn by `crate::compass`.
+fn bh_compass(files: &mut Files, ns: &str, name: &str, e: &HudElement, warnings: &mut Vec<Warning>, hud: &str) -> String {
+    for (key, png) in crate::compass::pictures() {
+        files.written.entry(format!("compass/{key}.png")).or_insert(png);
+    }
+    let mut y = Yaml::new();
+    y.comment(HEADER);
+    y.comment("Shown to every player (default: true). BetterHud's own default_compass shows too: set its default to false.");
+    y.comment(&format!("Or set default: false here and use /hud compass add <player> {name}; then /hud reload."));
+    let length = e.length.clamp(2, 64);
+    y.map(name, |y| {
+        y.raw("type", "circle");
+        y.raw("default", true);
+        y.map("file", |y| {
+            for key in crate::compass::KEYS {
+                y.map(key, |y| {
+                    y.string("name", &format!("{ns}/compass/{key}.png"));
+                    if key == "point" {
+                        y.raw("y", crate::compass::POINT_Y);
+                    }
+                });
+            }
+        });
+        y.raw("scale", num(e.scale.max(0.05)));
+        // Steps shrink towards the ends of the strip, as in BetterHud's own compass.
+        y.string("scale-equation", &format!("1 - t/{length}"));
+        y.raw("length", length);
+        y.raw("space", e.space.clamp(-16, 64));
+        y.map("gui", |y| {
+            y.raw("x", num(e.anchor_x));
+            y.raw("y", num(e.anchor_y));
+        });
+        y.map("pixel", |y| {
+            y.raw("x", e.x);
+            y.raw("y", e.y);
+        });
+        y.raw("apply-opacity", true);
+        if e.layer != 0 {
+            y.raw("layer", e.layer);
+        }
+        let conditions: Vec<_> = e
+            .conditions
+            .iter()
+            .filter_map(|c| {
+                let mapped = bh_condition(c);
+                if mapped.is_none() {
+                    warnings.push(Warning { code: "hudCondition", menu: hud.to_string(), item: Some(e.id.clone()), detail: c.value.clone() });
+                }
+                mapped
+            })
+            .collect();
+        if !conditions.is_empty() {
+            y.map("conditions", |y| {
+                for (i, (first, second, op)) in conditions.iter().enumerate() {
+                    y.map(&(i + 1).to_string(), |y| {
+                        y.string("first", first);
+                        y.string("second", second);
+                        y.string("operation", op);
+                    });
+                }
+            });
+        }
+    });
+    y.finish()
 }
 
 // ---- MythicHUD ---------------------------------------------------------------------
@@ -525,6 +607,10 @@ fn mythic_hud(out: &mut HudExport, files: &mut Files, ns: &str, hud: &Hud) {
             warn(out, "mythicHead");
             continue;
         }
+        if e.kind == HudKind::Compass {
+            warn(out, "mythicCompass");
+            continue;
+        }
         let conditions: Vec<String> = e
             .conditions
             .iter()
@@ -551,7 +637,7 @@ fn mythic_hud(out: &mut HudExport, files: &mut Files, ns: &str, hud: &Hud) {
         };
         assets.map(&asset(e), |y| {
             y.map("layers", |y| match e.kind {
-                HudKind::Image | HudKind::Head => y.map("image", |y| {
+                HudKind::Image | HudKind::Head | HudKind::Compass => y.map("image", |y| {
                     y.map("texture", |y| y.string("path", &format!("{ns}/{}", sprite.clone().unwrap_or_default())));
                     common(y);
                 }),
@@ -740,6 +826,42 @@ mod tests {
         let out = export(HudTarget::MythicHud, "srv", &[hud], &[]);
         let codes: Vec<_> = out.warnings.iter().map(|w| w.code).collect();
         assert_eq!(codes, ["mythicPopup", "mythicHead", "mythicHead", "hudUntested"]);
+    }
+
+    #[test]
+    fn compass_for_better_hud() {
+        let compass = HudElement { id: "dir".into(), kind: HudKind::Compass, anchor_x: 50.0, anchor_y: 0.0, x: 0, y: 20, scale: 0.75, ..HudElement::default() };
+        let hud = Hud { id: "nav".into(), elements: vec![compass.clone()], ..Hud::default() };
+        let out = export(HudTarget::BetterHud, "srv", &[hud], &[]);
+        let paths: Vec<&str> = out.files.iter().map(|f| f.path.as_str()).collect();
+        // Only compasses: no HUD, layout or image file.
+        assert_eq!(paths, ["plugins/BetterHud/compasses/srv_nav_dir.yml"]);
+        let yml = &out.files[0].content;
+        for part in [
+            "srv_nav_dir:\n  type: circle\n  default: true\n  file:\n    n:\n      name: 'srv/compass/n.png'\n",
+            "    point:\n      name: 'srv/compass/point.png'\n      y: -10\n",
+            "  scale: 0.75\n  scale-equation: '1 - t/20'\n  length: 20\n  space: 2\n  gui:\n    x: 50\n    y: 0\n  pixel:\n    x: 0\n    y: 20\n  apply-opacity: true\n",
+        ] {
+            assert!(yml.contains(part), "{part}\n---\n{yml}");
+        }
+        let pictures: Vec<&str> = out.assets.iter().map(|(p, _)| p.as_str()).collect();
+        assert_eq!(pictures.len(), 10);
+        assert!(pictures.contains(&"plugins/BetterHud/assets/srv/compass/chain.png"));
+
+        // Beside other elements it stays out of the HUD's layouts; in a popup it is left out.
+        let text = HudElement { id: "t".into(), kind: HudKind::Text, text: "hi".into(), ..HudElement::default() };
+        let hud = Hud { id: "main".into(), elements: vec![compass.clone(), text.clone()], ..Hud::default() };
+        let out = export(HudTarget::BetterHud, "srv", &[hud], &[]);
+        let main = out.files.iter().find(|f| f.path.ends_with("huds/srv_main.yml")).unwrap();
+        assert!(main.content.contains("name: 'srv_main_t'") && !main.content.contains("srv_main_dir"), "{}", main.content);
+        let hud = Hud { id: "pop".into(), elements: vec![compass.clone(), text], popup: Some(nx_ir::hud::Popup::default()), ..Hud::default() };
+        let out = export(HudTarget::BetterHud, "srv", &[hud], &[]);
+        assert!(!out.files.iter().any(|f| f.path.contains("compasses/")));
+        assert!(out.warnings.iter().any(|w| w.code == "compassPopup"));
+
+        let hud = Hud { id: "nav".into(), elements: vec![compass], ..Hud::default() };
+        let out = export(HudTarget::MythicHud, "srv", &[hud], &[]);
+        assert!(out.warnings.iter().any(|w| w.code == "mythicCompass"));
     }
 
     #[test]

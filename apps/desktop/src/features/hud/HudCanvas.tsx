@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { McText } from "@/features/menu/mctext";
 import { fill as fillText, type TestPlayer } from "@/features/menu/simulate";
 import { cn } from "@/lib/utils";
+import { compassPicture, compassSteps, POINT_Y } from "./compass";
 import { type Hud, type HudElement, isLonePlaceholder, type Side, type SpriteRef } from "./model";
 
 export interface SpriteImage {
@@ -176,6 +177,26 @@ export function HudCanvas({
         </span>
       );
     }
+    if (e.kind === "compass") {
+      // Hangs from its middle; the player faces north here.
+      const steps = compassSteps(e.length, 180);
+      const length = Math.max(2, Math.round(e.length));
+      return (
+        <span className="relative flex items-center" style={{ gap: px(Math.max(0, e.space)) }}>
+          {steps.map((step, i) => {
+            const size = px(16 * s * Math.max(0.05, 1 - step.t / length));
+            return <img key={i} src={compassPicture(step.key)} alt="" draggable={false} className="pixelated block max-w-none" style={{ width: size, height: size }} />;
+          })}
+          <img
+            src={compassPicture("point")}
+            alt=""
+            draggable={false}
+            className="pixelated absolute left-1/2 max-w-none -translate-x-1/2"
+            style={{ top: px(POINT_Y * s), width: px(16 * s), height: px(16 * s) }}
+          />
+        </span>
+      );
+    }
     if (e.kind === "head") {
       const size = px(8 * Math.min(16, Math.max(1, Math.round(s))));
       return <img src={faceUrl(isLonePlaceholder(e.skin))} alt="" draggable={false} className="pixelated block max-w-none" style={{ width: size, height: size }} />;
@@ -255,6 +276,8 @@ export function HudCanvas({
                 left: px(at.x + (moving ? drag.dx : 0)),
                 top: px(at.y + (moving ? drag.dy : 0)),
                 zIndex: 10 + e.layer,
+                // A compass hangs from its middle.
+                transform: e.kind === "compass" ? "translateX(-50%)" : undefined,
                 animation: playing ? `hud-popup ${playing.seconds}s linear forwards` : undefined,
               }}
               onPointerDown={(ev) => {

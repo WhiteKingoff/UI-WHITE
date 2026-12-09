@@ -1,4 +1,4 @@
-import { FileOutput, Image, MonitorSmartphone, Play, Plus, Redo2, RectangleHorizontal, Trash2, Type, Undo2, UserRound } from "lucide-react";
+import { Compass, FileOutput, Image, MonitorSmartphone, Play, Plus, Redo2, RectangleHorizontal, Trash2, Type, Undo2, UserRound } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -26,7 +26,7 @@ const isMac = navigator.platform.toLowerCase().includes("mac");
 const hudPath = (id: string) => `${HUDS_DIR}/${id}.json`;
 const stem = (file: string) => file.replace(/\.[^.]+$/, "");
 const SPRITE_DIRS: Record<SpriteKind, string> = { texture: "sprites/textures", icon: "sprites/icons" };
-const KIND_ICONS: Record<HudKind, typeof Image> = { image: Image, text: Type, bar: RectangleHorizontal, head: UserRound };
+const KIND_ICONS: Record<HudKind, typeof Image> = { image: Image, text: Type, bar: RectangleHorizontal, head: UserRound, compass: Compass };
 
 function NewHudDialog({ open, taken, onOpenChange, onCreate }: { open: boolean; taken: string[]; onOpenChange(open: boolean): void; onCreate(id: string): void }) {
   const { t } = useTranslation();
@@ -266,7 +266,9 @@ export function HudEditor({ project }: { project: ProjectInfo }) {
   const add = (kind: HudKind) => {
     if (!hud) return;
     // New elements start in the middle of the screen, where they are easy to find.
-    const placed = { ...newElement(hud, kind), x: kind === "text" ? 0 : -8, y: -8 };
+    // A compass keeps its place at the top, like BetterHud's own.
+    const fresh = newElement(hud, kind);
+    const placed = kind === "compass" ? fresh : { ...fresh, x: kind === "text" ? 0 : -8, y: -8 };
     setPlaying(null);
     commit({ ...hud, elements: [...hud.elements, placed] });
     setSelected(placed.id);

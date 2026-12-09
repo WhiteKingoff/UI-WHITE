@@ -63,6 +63,8 @@ pub enum HudKind {
     Bar,
     /// A player's face, from their skin.
     Head,
+    /// A strip of directions that turns with the player. Its `x` is the strip's middle.
+    Compass,
 }
 
 /// A sprite of the project.
@@ -148,6 +150,10 @@ pub struct HudElement {
     /// Whose face a head shows: empty for the player looking at the HUD, or a
     /// `%placeholder%` that gives a player's name (a party member, a target).
     pub skin: String,
+    /// Compass: how many steps of the circle show at once; a direction comes every 8 (45°).
+    pub length: u32,
+    /// Compass: GUI pixels between steps.
+    pub space: i32,
     /// All must hold for the element to show.
     pub conditions: Vec<Condition>,
 }
@@ -174,6 +180,8 @@ impl Default for HudElement {
             from: Side::Left,
             segments: 20,
             skin: String::new(),
+            length: 20,
+            space: 2,
             conditions: Vec::new(),
         }
     }
@@ -202,6 +210,7 @@ pub fn validate(hud: &Hud) -> Vec<crate::Warning> {
                 warn("barNeedsValue", Some(e), String::new());
             }
             HudKind::Head if !e.skin.trim().is_empty() && !is_lone_placeholder(&e.skin) => warn("headSkin", Some(e), e.skin.clone()),
+            HudKind::Compass if hud.popup.is_some() => warn("compassPopup", Some(e), String::new()),
             _ => {}
         }
     }

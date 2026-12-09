@@ -3,7 +3,7 @@ import type { Condition } from "@/features/menu/model";
 
 export const HUDS_DIR = "huds";
 
-export const HUD_KINDS = ["image", "text", "bar", "head"] as const;
+export const HUD_KINDS = ["image", "text", "bar", "head", "compass"] as const;
 export type HudKind = (typeof HUD_KINDS)[number];
 
 export type SpriteKind = "texture" | "icon";
@@ -44,6 +44,10 @@ export interface HudElement {
   segments: number;
   /** Whose face a head shows: empty for the player looking at the HUD, or a `%placeholder%` giving a name. */
   skin: string;
+  /** Compass: how many steps show at once; a direction comes every 8 (45°). */
+  length: number;
+  /** Compass: GUI pixels between steps. */
+  space: number;
   conditions: Condition[];
 }
 
@@ -77,12 +81,13 @@ export function newElement(hud: Hud, kind: HudKind): HudElement {
     id: `${kind}_${n}`,
     kind,
     anchorX: 50,
-    anchorY: 50,
+    // A compass goes along the top of the screen, as BetterHud's own does.
+    anchorY: kind === "compass" ? 0 : 50,
     x: 0,
-    y: 0,
+    y: kind === "compass" ? 20 : 0,
     layer: 0,
     // A face is 8 skin pixels; at 2 it is as big as an item.
-    scale: kind === "head" ? 2 : 1,
+    scale: kind === "head" ? 2 : kind === "compass" ? 0.75 : 1,
     sprite: null,
     background: null,
     text: kind === "text" ? "&f%player_name%" : "",
@@ -94,6 +99,8 @@ export function newElement(hud: Hud, kind: HudKind): HudElement {
     from: "left",
     segments: 20,
     skin: "",
+    length: 20,
+    space: 2,
     conditions: [],
   };
 }
