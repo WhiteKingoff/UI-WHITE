@@ -77,6 +77,7 @@ interface Wasm {
   nx_library_unpack(ptr: number, len: number): number;
   nx_hud_export(target: number, ptr: number, len: number): number;
   nx_zip(ptr: number, len: number): number;
+  nx_unzip(ptr: number, len: number): number;
   nx_dialog_export(ptr: number, len: number): number;
   nx_holo_export(ptr: number, len: number): number;
   nx_config_outline(ptr: number, len: number): number;
@@ -681,6 +682,19 @@ export function configSet(text: string, path: string[], value: boolean | number 
 export function zipFiles(files: { path: string; bytes: Uint8Array }[]): Uint8Array {
   check(withBytes(frame(files.map((f) => [f.path, f.bytes.length]), files.map((f) => f.bytes)), (p, n) => w().nx_zip(p, n)));
   return blob();
+}
+
+/** The files of a ZIP made by `zipFiles` or the pack builder. */
+export function unzipFiles(zip: Uint8Array): { path: string; bytes: Uint8Array }[] {
+  check(withBytes(zip, (p, n) => w().nx_unzip(p, n)));
+  const list = JSON.parse(decoder.decode(takeResult())) as [string, number][];
+  const bytes = blob();
+  let at = 0;
+  return list.map(([path, len]) => {
+    const part = bytes.slice(at, at + len);
+    at += len;
+    return { path, bytes: part };
+  });
 }
 
 export const MENU_PLUGINS = ["deluxemenus", "commandpanels"] as const;

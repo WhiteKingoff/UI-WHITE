@@ -30,6 +30,8 @@ export interface Schema {
   plugin: string;
   file: string;
   docs?: string;
+  /** Console command that makes the plugin read its config again. */
+  reload?: string;
   /** Keys that tell this plugin's file apart from others. */
   detect: string[];
   about: Text;

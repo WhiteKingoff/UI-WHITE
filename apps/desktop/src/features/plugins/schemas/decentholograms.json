@@ -2,6 +2,7 @@
   "plugin": "DecentHolograms",
   "file": "config.yml",
   "docs": "https://wiki.decentholograms.eu/",
+  "reload": "dh reload",
   "detect": ["defaults.display-range", "click-cooldown"],
   "about": { "ru": "Голограммы: значения по умолчанию для новых голограмм, клики, урон и лечение над мобами.", "en": "Holograms: defaults for new holograms, clicks, damage and healing above mobs." },
   "sections": [

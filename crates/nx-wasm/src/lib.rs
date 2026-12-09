@@ -630,6 +630,23 @@ pub unsafe extern "C" fn nx_zip(ptr: *const u8, len: usize) -> i32 {
     0
 }
 
+/// The files of a ZIP written by [`nx_zip`] or the pack builder (stored entries).
+/// Result buffer: `[[path,len]]`; blob buffer: their bytes in that order.
+///
+/// # Safety
+/// See [`input`].
+#[no_mangle]
+pub unsafe extern "C" fn nx_unzip(ptr: *const u8, len: usize) -> i32 {
+    let Ok(entries) = nx_pixel::read_zip(input(ptr, len)) else { return ERR_BAD_ARG };
+    let list: Vec<(&str, usize)> = entries.iter().map(|(p, b)| (p.as_str(), b.len())).collect();
+    STATE.with(|s| {
+        let s = &mut *s.borrow_mut();
+        s.result = serde_json::to_vec(&list).unwrap_or_default();
+        s.blob = entries.iter().flat_map(|(_, b)| b.iter().copied()).collect();
+    });
+    0
+}
+
 // ---- import --------------------------------------------------------------------
 
 #[derive(serde::Deserialize)]

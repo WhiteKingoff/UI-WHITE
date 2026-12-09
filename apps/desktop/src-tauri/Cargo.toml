@@ -14,3 +14,4 @@ tauri-plugin-dialog = "2"
 serde.workspace = true
 serde_json.workspace = true
 nx-project = { path = "../../../crates/nx-project" }
+nx-deploy = { path = "../../../crates/nx-deploy", features = ["keyring"] }

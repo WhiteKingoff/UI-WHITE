@@ -93,6 +93,13 @@ export function useCommands(): Command[] {
         run: () => app().setShelfOpen(!app().shelfOpen),
       });
       list.push({
+        id: "deploy.open",
+        group: "project",
+        title: t("deploy.title"),
+        hotkey: "mod+shift+u",
+        run: () => app().setDeployOpen(true),
+      });
+      list.push({
         id: "library.manage",
         group: "project",
         title: t("library.title"),

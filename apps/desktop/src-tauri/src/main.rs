@@ -125,6 +125,81 @@ async fn export_file(app: AppHandle, suggested_name: String, bytes: Vec<u8>) -> 
     Ok(Some(path.to_string_lossy().into_owned()))
 }
 
+// ---- deploying to a server ---------------------------------------------------
+// Saved servers live in the app's config folder; their API keys and RCON
+// passwords in the system credential store. Network and disk work runs off the
+// UI thread. Errors are `{code, detail}` for the UI to translate.
+
+type DeployResult<T> = Result<T, nx_deploy::Error>;
+
+fn servers_file(app: &AppHandle) -> DeployResult<PathBuf> {
+    Ok(app.path().app_config_dir().map_err(|e| nx_deploy::Error::Io(e.to_string()))?.join("servers.json"))
+}
+
+fn session(app: &AppHandle, id: &str) -> DeployResult<nx_deploy::Session> {
+    let profiles = nx_deploy::load_profiles(&servers_file(app)?);
+    let profile = profiles.iter().find(|p| p.id == id).ok_or_else(|| nx_deploy::Error::NoServer(id.to_string()))?;
+    nx_deploy::Session::open(profile, &nx_deploy::secrets::load(id)?)
+}
+
+async fn blocking<T: Send + 'static>(work: impl FnOnce() -> DeployResult<T> + Send + 'static) -> DeployResult<T> {
+    tauri::async_runtime::spawn_blocking(work).await.map_err(|e| nx_deploy::Error::Io(e.to_string()))?
+}
+
+#[tauri::command]
+fn deploy_profiles(app: AppHandle) -> DeployResult<Vec<nx_deploy::Profile>> {
+    Ok(nx_deploy::load_profiles(&servers_file(&app)?))
+}
+
+/// Adds or replaces a server. `None` secrets stay as they are; empty ones are removed.
+#[tauri::command]
+fn deploy_save_profile(app: AppHandle, profile: nx_deploy::Profile, token: Option<String>, rcon_password: Option<String>) -> DeployResult<Vec<nx_deploy::Profile>> {
+    let file = servers_file(&app)?;
+    let mut profiles = nx_deploy::load_profiles(&file);
+    nx_deploy::secrets::store(&profile.id, token.as_deref(), rcon_password.as_deref())?;
+    match profiles.iter_mut().find(|p| p.id == profile.id) {
+        Some(old) => *old = profile,
+        None => profiles.push(profile),
+    }
+    nx_deploy::save_profiles(&file, &profiles)?;
+    Ok(profiles)
+}
+
+#[tauri::command]
+fn deploy_delete_profile(app: AppHandle, id: String) -> DeployResult<Vec<nx_deploy::Profile>> {
+    let file = servers_file(&app)?;
+    let profiles: Vec<_> = nx_deploy::load_profiles(&file).into_iter().filter(|p| p.id != id).collect();
+    nx_deploy::save_profiles(&file, &profiles)?;
+    nx_deploy::secrets::forget(&id)?;
+    Ok(profiles)
+}
+
+#[tauri::command]
+async fn deploy_probe(app: AppHandle, id: String) -> DeployResult<nx_deploy::Probe> {
+    blocking(move || session(&app, &id)?.probe()).await
+}
+
+/// Current contents of server files, `None` where a file does not exist.
+#[tauri::command]
+async fn deploy_read(app: AppHandle, id: String, paths: Vec<String>) -> DeployResult<Vec<Option<Vec<u8>>>> {
+    blocking(move || {
+        let session = session(&app, &id)?;
+        paths.iter().map(|p| session.read(p)).collect()
+    })
+    .await
+}
+
+#[tauri::command]
+async fn deploy_write(app: AppHandle, id: String, path: String, bytes: Vec<u8>) -> DeployResult<()> {
+    blocking(move || session(&app, &id)?.write(&path, &bytes)).await
+}
+
+/// Runs a console command through the panel or RCON; returns RCON's reply.
+#[tauri::command]
+async fn deploy_command(app: AppHandle, id: String, command: String) -> DeployResult<String> {
+    blocking(move || session(&app, &id)?.command(&command)).await
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -140,6 +215,13 @@ fn main() {
             write_file,
             delete_file,
             export_file,
+            deploy_profiles,
+            deploy_save_profile,
+            deploy_delete_profile,
+            deploy_probe,
+            deploy_read,
+            deploy_write,
+            deploy_command,
         ])
         .run(tauri::generate_context!())
         .expect("failed to start UI White");

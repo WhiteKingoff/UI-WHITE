@@ -1,6 +1,7 @@
 {
   "plugin": "ajLeaderboards",
   "file": "config.yml",
+  "reload": "ajlb reload",
   "detect": ["stat-refresh", "reset-weekly-on"],
   "about": { "ru": "Топы игроков: как часто считаются, как пишутся числа, что показывать без данных.", "en": "Player tops: how often they are counted, how numbers are written, what shows without data." },
   "sections": [

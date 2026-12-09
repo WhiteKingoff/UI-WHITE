@@ -1,0 +1,17 @@
+[package]
+name = "nx-deploy"
+description = "Putting exported files on a Minecraft server: a local folder or a Pterodactyl panel, console commands over the panel or RCON"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+# Server passwords and API keys in the system credential store (Windows Credential Manager, macOS Keychain).
+keyring = ["dep:keyring"]
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+# native-tls uses the system's TLS (SChannel on Windows), so no C toolchain is needed to build it.
+ureq = { version = "3", default-features = false, features = ["native-tls-no-default"] }
+keyring = { version = "4", optional = true }

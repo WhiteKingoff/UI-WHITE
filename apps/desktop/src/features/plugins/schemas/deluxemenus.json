@@ -2,6 +2,7 @@
   "plugin": "DeluxeMenus",
   "file": "config.yml",
   "docs": "https://wiki.helpch.at/clips-plugins/deluxemenus",
+  "reload": "dm reload",
   "detect": ["gui_menus"],
   "about": { "ru": "Меню: какие файлы меню загружаются. Меню из этого проекта можно зарегистрировать здесь одной кнопкой.", "en": "Menus: which menu files load. Menus of this project can be registered here with one button." },
   "registersMenus": true,
