@@ -128,6 +128,15 @@ pub struct Gate {
     pub conditions: Vec<Condition>,
     /// Run instead of the actions when a condition fails.
     pub deny: Vec<Action>,
+    /// Seconds a player must wait before the click works again; 0 = no cooldown.
+    pub cooldown: u32,
+}
+
+impl Gate {
+    /// The click is checked before it runs: by conditions, a cooldown or both.
+    pub fn is_guarded(&self) -> bool {
+        !self.conditions.is_empty() || self.cooldown > 0
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
@@ -310,7 +319,7 @@ pub fn validate(menu: &Menu) -> Vec<Warning> {
             }
         }
         // Plugins check click conditions only when the click does something.
-        if gates.iter().any(|(g, actions)| !g.conditions.is_empty() && actions.is_empty()) {
+        if gates.iter().any(|(g, actions)| g.is_guarded() && actions.is_empty()) {
             warn("conditionWithoutActions", Some(item), String::new());
         }
     }

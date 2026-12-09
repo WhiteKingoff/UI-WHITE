@@ -5,7 +5,7 @@
 
 use crate::yaml::{quote, Yaml};
 use crate::{Export, ExportFile};
-use nx_ir::{validate, Action, ActionKind, Compare, Condition, ConditionKind, Item, Menu, Warning};
+use nx_ir::{validate, Action, ActionKind, Compare, Condition, ConditionKind, Gate, Item, Menu, Warning};
 use std::collections::BTreeMap;
 
 const DIR: &str = "plugins/DeluxeMenus";
@@ -22,6 +22,15 @@ pub fn export(menus: &[Menu], titles: &BTreeMap<String, String>, mc_version: &st
         // The game stopped sending middle clicks in inventories in 1.18.
         for item in menu.items.iter().filter(|i| !i.actions.middle.is_empty()) {
             out.warnings.push(Warning { code: "middleClick", menu: menu.id.clone(), item: Some(item.id.clone()), detail: String::new() });
+        }
+        // DeluxeMenus has no cooldowns: they are built from player meta and a delayed reset.
+        // The detail names the meta key, so a stuck cooldown can be cleared by hand.
+        for item in &menu.items {
+            for (click, actions) in item.actions.each() {
+                if !actions.is_empty() && item.gates.of(click).cooldown > 0 {
+                    out.warnings.push(Warning { code: "cooldownViaMeta", menu: menu.id.clone(), item: Some(item.id.clone()), detail: cooldown_key(menu, item, click) });
+                }
+            }
         }
         out.files.push(ExportFile { path: format!("{DIR}/gui_menus/{}.yml", menu.id), content: menu_file(menu, titles.get(&menu.id).unwrap_or(&menu.title), component) });
     }
@@ -116,12 +125,29 @@ fn condition(y: &mut Yaml, c: &Condition) {
     }
 }
 
-fn requirement(y: &mut Yaml, key: &str, conditions: &[Condition], deny: &[Action]) {
-    if conditions.is_empty() {
+/// Player meta key that is 1 while a click is cooling down: unique per menu, item and click.
+fn cooldown_key(menu: &Menu, item: &Item, click: &str) -> String {
+    let clean = |s: &str| s.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '_' }).collect::<String>();
+    format!("uiwhite_cd_{}_{}_{}", clean(&menu.id), clean(&item.id), clean(click))
+}
+
+
+/// `cooldown` is the meta key of the click's cooldown, when it has one.
+fn requirement(y: &mut Yaml, key: &str, conditions: &[Condition], deny: &[Action], cooldown: Option<&str>) {
+    if conditions.is_empty() && cooldown.is_none() {
         return;
     }
     y.map(key, |y| {
         y.map("requirements", |y| {
+            if let Some(meta) = cooldown {
+                // For number types `has meta` means "at least `value`", so this passes while the flag is 0 or unset.
+                y.map("cooldown", |y| {
+                    y.string("type", "!has meta");
+                    y.string("key", meta);
+                    y.string("meta_type", "INTEGER");
+                    y.raw("value", 1);
+                });
+            }
             for (i, c) in conditions.iter().enumerate() {
                 y.map(&format!("c{}", i + 1), |y| condition(y, c));
             }
@@ -130,6 +156,22 @@ fn requirement(y: &mut Yaml, key: &str, conditions: &[Condition], deny: &[Action
             y.list("deny_commands", deny.iter().map(action));
         }
     });
+}
+
+fn click(y: &mut Yaml, menu: &Menu, item: &Item, click: &str, actions: &[Action], gate: &Gate) {
+    let meta = (gate.cooldown > 0).then(|| cooldown_key(menu, item, click));
+    // The flag goes up before the click's own actions (one of them may leave the menu)
+    // and comes down after the cooldown, counted in ticks.
+    let mut commands = Vec::new();
+    if let Some(key) = &meta {
+        commands.push(quote(&format!("[meta] set {key} INTEGER 1")));
+    }
+    commands.extend(actions.iter().map(action));
+    if let Some(key) = &meta {
+        commands.push(quote(&format!("[meta] set {key} INTEGER 0 <delay={}>", u64::from(gate.cooldown) * 20)));
+    }
+    y.list(click_key(click), commands);
+    requirement(y, requirement_key(click), &gate.conditions, &gate.deny, meta.as_deref());
 }
 
 fn menu_file(menu: &Menu, title: &str, component: bool) -> String {
@@ -182,12 +224,10 @@ fn menu_file(menu: &Menu, title: &str, component: bool) -> String {
                     y.list("enchantments", ["LURE;1"]);
                     y.list("item_flags", ["HIDE_ENCHANTS"]);
                 }
-                requirement(y, "view_requirement", &item.view, &[]);
-                for (click, actions) in item.actions.each() {
+                requirement(y, "view_requirement", &item.view, &[], None);
+                for (kind, actions) in item.actions.each() {
                     if !actions.is_empty() {
-                        y.list(click_key(click), actions.iter().map(action));
-                        let gate = item.gates.of(click);
-                        requirement(y, requirement_key(click), &gate.conditions, &gate.deny);
+                        click(y, menu, item, kind, actions, item.gates.of(kind));
                     }
                 }
             });
@@ -321,6 +361,7 @@ items:
                         cond(ConditionKind::Levels, "3", Compare::Is, "", false),
                     ],
                     deny: vec![Action { kind: ActionKind::Message, value: "&cNot yet".into() }],
+                    cooldown: 0,
                 },
                 // Only the left click is guarded: the right one must come out bare.
                 ..Gates::default()
@@ -420,4 +461,41 @@ items:
         assert!(!out.files[0].content.contains("model_data: "));
         assert_eq!(out.warnings.iter().map(|w| w.code).collect::<Vec<_>>(), ["noSlot", "middleClick"]);
     }
+
+    #[test]
+    fn cooldown_uses_player_meta() {
+        let item = Item {
+            id: "daily.gift".into(),
+            slots: vec![4],
+            gates: Gates { right: Gate { cooldown: 90, deny: vec![Action { kind: ActionKind::Message, value: "&cWait".into() }], ..Gate::default() }, ..Gates::default() },
+            actions: Actions {
+                left: vec![Action { kind: ActionKind::Close, value: String::new() }],
+                right: vec![Action { kind: ActionKind::Console, value: "give %player_name% diamond".into() }],
+                ..Actions::default()
+            },
+            ..Item::default()
+        };
+        let menu = Menu { id: "rewards".into(), rows: 1, items: vec![item], ..Menu::default() };
+        let out = export(&[menu], &BTreeMap::new(), "1.21.1");
+        let expected = "\
+    right_click_commands:
+      - '[meta] set uiwhite_cd_rewards_daily_gift_right INTEGER 1'
+      - '[console] give %player_name% diamond'
+      - '[meta] set uiwhite_cd_rewards_daily_gift_right INTEGER 0 <delay=1800>'
+    right_click_requirement:
+      requirements:
+        cooldown:
+          type: '!has meta'
+          key: 'uiwhite_cd_rewards_daily_gift_right'
+          meta_type: 'INTEGER'
+          value: 1
+      deny_commands:
+        - '[message] &cWait'
+";
+        assert!(out.files[0].content.ends_with(expected), "{}", out.files[0].content);
+        // Only the right click cools down; the left one stays plain.
+        assert!(out.files[0].content.contains("    left_click_commands:\n      - '[close]'\n    right_click_commands"));
+        assert_eq!(out.warnings.iter().map(|w| w.code).collect::<Vec<_>>(), ["cooldownViaMeta"]);
+    }
+
 }

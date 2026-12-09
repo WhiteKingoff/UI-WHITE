@@ -33,14 +33,16 @@ export interface Gate {
   conditions: Condition[];
   /** Run instead of the click's actions when a condition fails. */
   deny: Action[];
+  /** Seconds a player waits before the click works again; 0 = none. */
+  cooldown: number;
 }
 
 export const emptyGates = (): Record<Click, Gate> => ({
-  left: { conditions: [], deny: [] },
-  right: { conditions: [], deny: [] },
-  shiftLeft: { conditions: [], deny: [] },
-  shiftRight: { conditions: [], deny: [] },
-  middle: { conditions: [], deny: [] },
+  left: { conditions: [], deny: [], cooldown: 0 },
+  right: { conditions: [], deny: [], cooldown: 0 },
+  shiftLeft: { conditions: [], deny: [], cooldown: 0 },
+  shiftRight: { conditions: [], deny: [], cooldown: 0 },
+  middle: { conditions: [], deny: [], cooldown: 0 },
 });
 
 export const newCondition = (): Condition => ({ type: "permission", value: "", compare: "is", other: "", negate: false });
@@ -104,7 +106,7 @@ export function normalizeMenu(raw: Partial<Menu>, id: string): Menu {
       // Files from before clicks had their own conditions: one list for every click.
       const { click, deny, ...rest } = item as Item & { click?: Condition[]; deny?: Action[] };
       const gates = emptyGates();
-      for (const c of CLICKS) gates[c] = { ...(click?.length ? { conditions: click, deny: deny ?? [] } : gates[c]), ...rest.gates?.[c] };
+      for (const c of CLICKS) gates[c] = { ...gates[c], ...(click?.length ? { conditions: click, deny: deny ?? [] } : {}), ...rest.gates?.[c] };
       return {
         ...newItem(base, 0),
         ...rest,

@@ -4,11 +4,14 @@
  *
  * It edits the same data as the inspector, only laid out as blocks.
  */
-import { Play, Plus, X } from "lucide-react";
+import { Play, Plus, Timer, Trash2, X } from "lucide-react";
 import { Fragment, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { ItemIcon, useHasIcon } from "@/features/assets/ItemIcon";
 import { shortId } from "@/features/assets/mc";
+import { IconButton } from "@/features/pixel/controls";
 import { cn } from "@/lib/utils";
 import { ConditionList } from "./Inspector";
 import { ACTION_KINDS, type Action, type ActionKind, type Click, type Condition, type Item, type Menu, needsValue, newCondition } from "./model";
@@ -147,7 +150,7 @@ function ClickFlow({ item, click, menus, onChange }: { item: Item; click: Click;
   const { t } = useTranslation();
   const gate = item.gates[click];
   const setGate = (patch: Partial<typeof gate>) => onChange({ gates: { ...item.gates, [click]: { ...gate, ...patch } } });
-  const guarded = gate.conditions.length > 0;
+  const guarded = gate.conditions.length > 0 || gate.cooldown > 0;
   return (
     <div className="flex items-start">
       <div className="flex flex-col items-center">
@@ -157,12 +160,39 @@ function ClickFlow({ item, click, menus, onChange }: { item: Item; click: Click;
           <div className={cn(NODE, "overflow-hidden")}>
             <div className="grid gap-2 px-3 py-2">
               <span className="font-mono text-[13px] font-semibold text-orange-400">◆ {t("menu.flowConditions")}</span>
+              {gate.cooldown > 0 ? (
+                <div className="flex items-center gap-1.5 text-xs">
+                  <Timer className="size-3.5 shrink-0 text-orange-400" />
+                  <span className="flex-1">{t("menu.cooldown")}</span>
+                  <Input
+                    type="number"
+                    min={1}
+                    max={86400}
+                    aria-label={t("menu.cooldownSeconds")}
+                    className="h-7 w-20 font-mono text-xs"
+                    value={gate.cooldown}
+                    onChange={(e) => setGate({ cooldown: Math.max(1, Math.min(86400, Math.round(Number(e.target.value) || 1))) })}
+                  />
+                  <span className="text-muted-foreground">{t("menu.seconds")}</span>
+                  <IconButton title={t("menu.cooldownRemove")} className="size-7" onClick={() => setGate({ cooldown: 0 })}>
+                    <Trash2 />
+                  </IconButton>
+                </div>
+              ) : (
+                <Button variant="outline" size="sm" onClick={() => setGate({ cooldown: 10 })}>
+                  <Timer data-icon="inline-start" />
+                  {t("menu.cooldownAdd")}
+                </Button>
+              )}
               <ConditionList conditions={gate.conditions} onChange={(conditions) => setGate({ conditions })} />
             </div>
             <div className="border-t border-emerald-500/30 bg-emerald-500/15 py-1 text-center font-mono text-[11px] font-semibold tracking-wider text-emerald-400">PASS ▾</div>
           </div>
         ) : (
-          <AddBlock label={t("menu.conditionAdd")} onClick={() => setGate({ conditions: [newCondition()] })} />
+          <div className="grid gap-1.5">
+            <AddBlock label={t("menu.conditionAdd")} onClick={() => setGate({ conditions: [newCondition()] })} />
+            <AddBlock label={t("menu.cooldownAdd")} onClick={() => setGate({ cooldown: 10 })} />
+          </div>
         )}
         <Wire />
         <Chain actions={item.actions[click]} menus={menus} onChange={(list) => onChange({ actions: { ...item.actions, [click]: list } })} />
