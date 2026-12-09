@@ -1,4 +1,4 @@
-import { ChevronDown, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -6,11 +6,28 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ItemIcon, useHasIcon } from "@/features/assets/ItemIcon";
 import { ItemPicker } from "@/features/assets/ItemPicker";
+import { shortId } from "@/features/assets/mc";
 import { GlyphPalette, insertGlyph, PackField } from "@/features/assets/pack";
 import { IconButton, PanelTitle } from "@/features/pixel/controls";
 import { cn } from "@/lib/utils";
 import { ItemTooltip } from "./mctext";
-import { ACTION_KINDS, type Action, type ActionKind, CLICKS, type Click, COMMON_MATERIALS, type Item, type Menu, needsValue } from "./model";
+import {
+  ACTION_KINDS,
+  type Action,
+  type ActionKind,
+  CLICKS,
+  type Click,
+  COMMON_MATERIALS,
+  COMPARES,
+  type Compare,
+  CONDITION_KINDS,
+  type Condition,
+  type ConditionKind,
+  type Item,
+  type Menu,
+  needsValue,
+  newCondition,
+} from "./model";
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
@@ -152,13 +169,90 @@ function ActionList({ actions, menus, onChange }: { actions: Action[]; menus: st
   );
 }
 
+function ConditionList({ conditions, onChange }: { conditions: Condition[]; onChange(conditions: Condition[]): void }) {
+  const { t } = useTranslation();
+  const patch = (index: number, change: Partial<Condition>) => onChange(conditions.map((c, i) => (i === index ? { ...c, ...change } : c)));
+  return (
+    <div className="grid gap-1.5">
+      {conditions.map((c, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: conditions are an ordered list without ids
+        <div key={i} className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-1">
+          <button
+            type="button"
+            aria-pressed={c.negate}
+            title={t("menu.conditionNot")}
+            onClick={() => patch(i, { negate: !c.negate })}
+            className={cn(
+              "h-8 rounded-md border px-2 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              c.negate ? "border-destructive/60 bg-destructive/15 text-foreground" : "text-muted-foreground/60 hover:bg-muted",
+            )}
+          >
+            {t("menu.not")}
+          </button>
+          <select aria-label={t("menu.conditionType")} className={selectClass} value={c.type} onChange={(e) => patch(i, { type: e.target.value as ConditionKind })}>
+            {CONDITION_KINDS.map((kind) => (
+              <option key={kind} value={kind}>
+                {t(`menu.conditions.${kind}`)}
+              </option>
+            ))}
+          </select>
+          <IconButton title={t("menu.conditionRemove")} className="size-8" onClick={() => onChange(conditions.filter((_, j) => j !== i))}>
+            <Trash2 />
+          </IconButton>
+          <Input
+            aria-label={t(`menu.conditions.${c.type}`)}
+            aria-invalid={!c.value.trim()}
+            className="col-span-3 font-mono text-xs"
+            spellCheck={false}
+            placeholder={t(`menu.conditionPlaceholder.${c.type}`)}
+            value={c.value}
+            onChange={(e) => patch(i, { value: e.target.value })}
+          />
+          {c.type === "placeholder" && (
+            <div className="col-span-3 grid grid-cols-[6.5rem_minmax(0,1fr)] gap-1">
+              <select aria-label={t("menu.compare")} className={selectClass} value={c.compare} onChange={(e) => patch(i, { compare: e.target.value as Compare })}>
+                {COMPARES.map((compare) => (
+                  <option key={compare} value={compare}>
+                    {t(`menu.compares.${compare}`)}
+                  </option>
+                ))}
+              </select>
+              <Input
+                aria-label={t("menu.compareWith")}
+                className="font-mono text-xs"
+                spellCheck={false}
+                placeholder={t("menu.compareWith")}
+                value={c.other}
+                onChange={(e) => patch(i, { other: e.target.value })}
+              />
+            </div>
+          )}
+        </div>
+      ))}
+      <Button variant="outline" size="sm" onClick={() => onChange([...conditions, newCondition()])}>
+        <Plus data-icon="inline-start" />
+        {t("menu.conditionAdd")}
+      </Button>
+    </div>
+  );
+}
+
 export function ItemInspector({
   item,
   menus,
+  states,
   onChange,
   onDelete,
+  onState,
+  onAddState,
+  onMoveState,
 }: {
   item: Item;
+  /** Every item sharing the selected slot, in the order the game tries them. */
+  states: Item[];
+  onState(id: string): void;
+  onAddState(): void;
+  onMoveState(step: -1 | 1): void;
   /** Ids of the other menus in the project, for "open menu" actions. */
   menus: string[];
   onChange(patch: Partial<Item>): void;
@@ -182,6 +276,43 @@ export function ItemInspector({
         {t("menu.item")}
       </PanelTitle>
       <div className="grid gap-3 p-3">
+        <div className="grid gap-1">
+          <span className="text-xs text-muted-foreground">{t("menu.states")}</span>
+          <div className="flex flex-wrap items-center gap-1">
+            {states.map((state, i) => (
+              <button
+                key={state.id}
+                type="button"
+                aria-pressed={state.id === item.id}
+                title={state.view.length > 0 ? t("menu.stateConditional") : t("menu.stateAlways")}
+                onClick={() => onState(state.id)}
+                className={cn(
+                  "flex h-7 max-w-36 items-center gap-1 rounded-md px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  state.id === item.id ? "bg-primary/20 text-foreground ring-1 ring-primary/60" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                )}
+              >
+                <span className="font-mono opacity-70">{i + 1}</span>
+                <span className="truncate">{shortId(state.material)}</span>
+                {state.view.length > 0 && <span className="size-1.5 shrink-0 rounded-full bg-amber-400" />}
+              </button>
+            ))}
+            <IconButton title={t("menu.stateAdd")} onClick={onAddState}>
+              <Plus />
+            </IconButton>
+            {states.length > 1 && (
+              <>
+                <IconButton title={t("menu.stateUp")} onClick={() => onMoveState(-1)}>
+                  <ArrowUp />
+                </IconButton>
+                <IconButton title={t("menu.stateDown")} onClick={() => onMoveState(1)}>
+                  <ArrowDown />
+                </IconButton>
+              </>
+            )}
+          </div>
+          {states.length > 1 && <span className="text-[11px] leading-snug text-muted-foreground/80">{t("menu.statesHint")}</span>}
+        </div>
+
         <ItemTooltip name={item.name} lore={item.lore} fallbackName={item.material.replace(/^minecraft:/, "")} />
 
         <div className="grid grid-cols-[minmax(0,1fr)_3.25rem] gap-2">
@@ -278,6 +409,16 @@ export function ItemInspector({
         </p>
       </div>
 
+      <PanelTitle>{t("menu.view")}</PanelTitle>
+      <div className="grid gap-2 p-3">
+        <ConditionList conditions={item.view} onChange={(view) => onChange({ view })} />
+        <span className="text-[11px] leading-snug text-muted-foreground/80">{t("menu.viewHint")}</span>
+        <label className="flex h-8 items-center gap-2 text-sm">
+          <input type="checkbox" className="size-4 accent-primary" checked={item.update} onChange={(e) => onChange({ update: e.target.checked })} />
+          {t("menu.update")}
+        </label>
+      </div>
+
       <PanelTitle>{t("menu.clicks")}</PanelTitle>
       <div className="grid gap-2 p-3">
         <div className="flex flex-wrap gap-1">
@@ -298,6 +439,18 @@ export function ItemInspector({
           ))}
         </div>
         <ActionList actions={item.actions[click]} menus={menus} onChange={(list) => onChange({ actions: { ...item.actions, [click]: list } })} />
+      </div>
+
+      <PanelTitle>{t("menu.clickConditions")}</PanelTitle>
+      <div className="grid gap-2 p-3">
+        <ConditionList conditions={item.click} onChange={(list) => onChange({ click: list })} />
+        <span className="text-[11px] leading-snug text-muted-foreground/80">{t("menu.clickConditionsHint")}</span>
+        {item.click.length > 0 && (
+          <>
+            <span className="text-xs text-muted-foreground">{t("menu.deny")}</span>
+            <ActionList actions={item.deny} menus={menus} onChange={(deny) => onChange({ deny })} />
+          </>
+        )}
       </div>
     </section>
   );

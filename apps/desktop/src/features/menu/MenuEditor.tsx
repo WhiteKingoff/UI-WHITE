@@ -18,7 +18,7 @@ import { ExportDialog } from "./ExportDialog";
 import templates from "./templates.json";
 import { ItemInspector, MenuSettings } from "./Inspector";
 import { MenuCanvas } from "./MenuCanvas";
-import { clearSlot, itemAt, type Menu, MENUS_DIR, moveSlot, newItem, newMenu, parseMenu, serializeMenu, setRows, toggleSlot, updateItem } from "./model";
+import { addState, clearSlot, type Item, itemsAt, type Menu, MENUS_DIR, moveSlot, moveState, newItem, newMenu, normalizeMenu, parseMenu, serializeMenu, setRows, toggleSlot, updateItem } from "./model";
 
 const SAVE_DELAY_MS = 600;
 const HISTORY_LIMIT = 100;
@@ -124,6 +124,8 @@ export function MenuEditor({ project }: { project: ProjectInfo }) {
   const [textures, setTextures] = useState<string[]>([]);
   const [menu, setMenu] = useState<Menu | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
+  /** Which state of the selected slot is being edited and shown. */
+  const [stateId, setStateId] = useState<string | null>(null);
   const [history, setHistory] = useState<{ undo: Menu[]; redo: Menu[] }>({ undo: [], redo: [] });
   const [saved, setSaved] = useState(true);
   const [loading, setLoading] = useState(true);
@@ -280,7 +282,7 @@ export function MenuEditor({ project }: { project: ProjectInfo }) {
   const create = async (id: string, title: string, template: Menu | null) => {
     try {
       await flush();
-      const created = template ? { ...structuredClone(template), id, title, command: id } : newMenu(id, title);
+      const created = template ? normalizeMenu({ ...structuredClone(template), title, command: id }, id) : newMenu(id, title);
       await api.writeFile(project.path, menuPath(id), serializeMenu(created));
       adopt(created);
       setNewOpen(false);
@@ -335,7 +337,8 @@ export function MenuEditor({ project }: { project: ProjectInfo }) {
     }
   };
 
-  const item = menu && selected !== null ? itemAt(menu, selected) : undefined;
+  const states = menu && selected !== null ? itemsAt(menu, selected) : [];
+  const item: Item | undefined = states.find((i) => i.id === stateId) ?? states[0];
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -445,6 +448,7 @@ export function MenuEditor({ project }: { project: ProjectInfo }) {
                 menu={menu}
                 background={background}
                 selected={selected}
+                shown={item?.id ?? null}
                 onSelect={setSelected}
                 onCreate={(slot) => {
                   commit({ ...menu, items: [...menu.items, newItem(menu, slot)] });
@@ -478,6 +482,14 @@ export function MenuEditor({ project }: { project: ProjectInfo }) {
               key={item.id}
               item={item}
               menus={ids.filter((id) => id !== menu.id)}
+              states={states}
+              onState={setStateId}
+              onAddState={() => {
+                const added = addState(menu, item);
+                commit(added.menu);
+                setStateId(added.id);
+              }}
+              onMoveState={(step) => selected !== null && commit(moveState(menu, selected, item.id, step))}
               onChange={(patch) => commit(updateItem(menu, item.id, patch))}
               onDelete={() => commit({ ...menu, items: menu.items.filter((i) => i.id !== item.id) })}
             />

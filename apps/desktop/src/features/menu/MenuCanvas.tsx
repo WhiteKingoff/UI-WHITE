@@ -4,7 +4,7 @@ import { shortId } from "@/features/assets/mc";
 import { stripGlyphs, useTitleArt } from "@/features/assets/pack";
 import { cn } from "@/lib/utils";
 import { McText } from "./mctext";
-import { COLUMNS, type Item, itemAt, type Menu } from "./model";
+import { COLUMNS, type Item, itemsAt, type Menu } from "./model";
 
 /** CSS pixels per GUI pixel. The vanilla container is 176 GUI pixels wide. */
 const SCALE = 3;
@@ -59,6 +59,7 @@ export function MenuCanvas({
   menu,
   background,
   selected,
+  shown,
   onSelect,
   onCreate,
   onMove,
@@ -68,6 +69,8 @@ export function MenuCanvas({
   /** Object URL of the background texture, if one is set and loaded. */
   background: string | null;
   selected: number | null;
+  /** Id of the state being edited: it is drawn in its slots instead of the first one. */
+  shown: string | null;
   onSelect(slot: number | null): void;
   onCreate(slot: number): void;
   onMove(from: number, to: number): void;
@@ -76,7 +79,7 @@ export function MenuCanvas({
 }) {
   const [dragOver, setDragOver] = useState<number | null>(null);
   const height = 114 + menu.rows * 18;
-  const selectedItem = selected === null ? undefined : itemAt(menu, selected);
+  const selectedItem = shown === null ? undefined : menu.items.find((i) => i.id === shown);
   // Characters from the server pack's font: usually the menu's own background.
   const art = useTitleArt(menu.title);
   const custom = !!background || !!art?.url;
@@ -120,7 +123,8 @@ export function MenuCanvas({
       </div>
 
       {Array.from({ length: menu.rows * COLUMNS }, (_, slot) => {
-        const item = itemAt(menu, slot);
+        const states = itemsAt(menu, slot);
+        const item: Item | undefined = selectedItem?.slots.includes(slot) ? selectedItem : states[0];
         const sameItem = !!item && item.id === selectedItem?.id;
         return (
           <button
@@ -166,6 +170,9 @@ export function MenuCanvas({
               <span className="pointer-events-none absolute" style={{ inset: px(1) }}>
                 <ItemTile item={item} />
               </span>
+            )}
+            {states.length > 1 && (
+              <span className="pointer-events-none absolute top-0 left-0 z-10 bg-primary px-1 font-mono text-[10px] leading-[14px] text-primary-foreground">{states.length}</span>
             )}
           </button>
         );

@@ -61,6 +61,16 @@ pub struct Item {
     /// For player heads: a player name, a base64 texture value or a texture hash.
     pub head: String,
     pub actions: Actions,
+    /// Among items sharing a slot the lowest number is tried first.
+    pub priority: u32,
+    /// The item is shown only while all of these hold.
+    pub view: Vec<Condition>,
+    /// Clicks do something only while all of these hold.
+    pub click: Vec<Condition>,
+    /// Run instead of the click actions when a click condition fails.
+    pub deny: Vec<Action>,
+    /// Keep placeholders in the name and lore fresh while the menu is open.
+    pub update: bool,
 }
 
 impl Default for Item {
@@ -76,6 +86,11 @@ impl Default for Item {
             glow: false,
             head: String::new(),
             actions: Actions::default(),
+            priority: 0,
+            view: Vec::new(),
+            click: Vec::new(),
+            deny: Vec::new(),
+            update: false,
         }
     }
 }
@@ -133,6 +148,45 @@ impl ActionKind {
     }
 }
 
+/// Something that must hold for an item to show or react.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Condition {
+    #[serde(rename = "type")]
+    pub kind: ConditionKind,
+    /// The permission, the amount, or the placeholder being looked at.
+    pub value: String,
+    /// Placeholder conditions only: how `value` is compared with `other`.
+    pub compare: Compare,
+    pub other: String,
+    /// Turns the condition around: "does not have", "is not".
+    pub negate: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum ConditionKind {
+    #[default]
+    Permission,
+    Money,
+    /// Experience levels.
+    Levels,
+    Placeholder,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum Compare {
+    /// Same text.
+    #[default]
+    Is,
+    Contains,
+    AtLeast,
+    AtMost,
+    More,
+    Less,
+}
+
 /// A problem found in a menu. `code` is stable and maps to a UI message.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -172,7 +226,7 @@ pub fn validate(menu: &Menu) -> Vec<Warning> {
         warn("badCommand", None, menu.command.clone());
     }
 
-    let mut owner: Vec<Option<&str>> = vec![None; usize::from(menu.size())];
+    let mut cells: Vec<Vec<&Item>> = vec![Vec::new(); usize::from(menu.size())];
     for item in &menu.items {
         if !is_valid_material(&item.material) {
             warn("badMaterial", Some(item), item.material.clone());
@@ -184,10 +238,15 @@ pub fn validate(menu: &Menu) -> Vec<Warning> {
             warn("noSlot", Some(item), String::new());
         }
         for &slot in &item.slots {
-            match owner.get_mut(usize::from(slot)) {
+            match cells.get_mut(usize::from(slot)) {
                 None => warn("slotOutOfRange", Some(item), slot.to_string()),
-                Some(Some(other)) if *other != item.id => warn("slotTaken", Some(item), slot.to_string()),
-                Some(cell) => *cell = Some(&item.id),
+                Some(cell) => {
+                    // Items may share a slot as states of it, told apart by priority.
+                    if cell.iter().any(|o| o.id != item.id && o.priority == item.priority) {
+                        warn("slotTaken", Some(item), slot.to_string());
+                    }
+                    cell.push(item);
+                }
             }
         }
         for (click, actions) in item.actions.each() {
@@ -196,6 +255,29 @@ pub fn validate(menu: &Menu) -> Vec<Warning> {
                     warn("emptyAction", Some(item), click.to_string());
                 }
             }
+        }
+        if item.deny.iter().any(|a| a.kind.needs_value() && a.value.trim().is_empty()) {
+            warn("emptyAction", Some(item), "deny".to_string());
+        }
+        for condition in item.view.iter().chain(&item.click) {
+            let value = condition.value.trim();
+            let amount = matches!(condition.kind, ConditionKind::Money | ConditionKind::Levels);
+            if value.is_empty() {
+                warn("emptyCondition", Some(item), String::new());
+            } else if amount && !value.contains('%') && value.parse::<f64>().is_err() {
+                warn("badCondition", Some(item), value.to_string());
+            }
+        }
+        // Plugins check click conditions only when the click does something.
+        if !item.click.is_empty() && item.actions.each().iter().all(|(_, a)| a.is_empty()) {
+            warn("conditionWithoutActions", Some(item), String::new());
+        }
+    }
+    // An item that is always shown never lets the ones behind it through.
+    for item in menu.items.iter().filter(|i| i.view.is_empty()) {
+        let behind = |slot: &u16| cells.get(usize::from(*slot)).is_some_and(|c| c.iter().any(|o| o.priority > item.priority));
+        if item.slots.iter().any(behind) {
+            warn("hidesOthers", Some(item), String::new());
         }
     }
     out
@@ -228,6 +310,25 @@ mod tests {
             ..Menu::default()
         };
         assert_eq!(codes(&menu), ["slotTaken", "slotOutOfRange", "noSlot"]);
+    }
+
+    #[test]
+    fn states_share_a_slot_by_priority() {
+        let has = |p: &str| Condition { value: p.into(), ..Condition::default() };
+        let mut vip = item("vip", &[4]);
+        vip.view = vec![has("shop.vip")];
+        let mut plain = item("plain", &[4]);
+        plain.priority = 1;
+        let mut menu = Menu { id: "shop".into(), items: vec![vip, plain], ..Menu::default() };
+        assert!(validate(&menu).is_empty());
+
+        // Without a condition the first state would always win.
+        menu.items[0].view.clear();
+        assert_eq!(codes(&menu), ["hidesOthers"]);
+
+        menu.items[0].view = vec![has(" "), Condition { kind: ConditionKind::Money, value: "lots".into(), ..Condition::default() }, Condition { kind: ConditionKind::Levels, value: "%lvl%".into(), ..Condition::default() }];
+        menu.items[1].click = vec![has("shop.buy")];
+        assert_eq!(codes(&menu), ["emptyCondition", "badCondition", "conditionWithoutActions"]);
     }
 
     #[test]

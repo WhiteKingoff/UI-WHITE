@@ -12,6 +12,24 @@ export interface Action {
   value: string;
 }
 
+export const CONDITION_KINDS = ["permission", "money", "levels", "placeholder"] as const;
+export type ConditionKind = (typeof CONDITION_KINDS)[number];
+export const COMPARES = ["is", "contains", "atLeast", "atMost", "more", "less"] as const;
+export type Compare = (typeof COMPARES)[number];
+
+/** Something that must hold for an item to show or react. */
+export interface Condition {
+  type: ConditionKind;
+  /** The permission, the amount, or the placeholder being looked at. */
+  value: string;
+  /** Placeholder conditions only. */
+  compare: Compare;
+  other: string;
+  negate: boolean;
+}
+
+export const newCondition = (): Condition => ({ type: "permission", value: "", compare: "is", other: "", negate: false });
+
 export interface Item {
   id: string;
   slots: number[];
@@ -23,6 +41,13 @@ export interface Item {
   glow: boolean;
   head: string;
   actions: Record<Click, Action[]>;
+  /** Among items sharing a slot the lowest number is tried first. */
+  priority: number;
+  view: Condition[];
+  click: Condition[];
+  /** Run instead of the click actions when a click condition fails. */
+  deny: Action[];
+  update: boolean;
 }
 
 export interface Menu {
@@ -47,12 +72,11 @@ export function newMenu(id: string, title: string): Menu {
 export function newItem(menu: Menu, slot: number, material = "minecraft:stone"): Item {
   let n = menu.items.length + 1;
   while (menu.items.some((i) => i.id === `item_${n}`)) n++;
-  return { id: `item_${n}`, slots: [slot], material, amount: 1, name: "", lore: [], modelData: null, glow: false, head: "", actions: emptyActions() };
+  return { id: `item_${n}`, slots: [slot], material, amount: 1, name: "", lore: [], modelData: null, glow: false, head: "", actions: emptyActions(), priority: 0, view: [], click: [], deny: [], update: false };
 }
 
 /** Fills in anything missing so files from older or hand-edited sources still open. */
-export function parseMenu(bytes: Uint8Array, id: string): Menu {
-  const raw = JSON.parse(new TextDecoder().decode(bytes)) as Partial<Menu>;
+export function normalizeMenu(raw: Partial<Menu>, id: string): Menu {
   const base = newMenu(id, id);
   return {
     ...base,
@@ -68,9 +92,14 @@ export function parseMenu(bytes: Uint8Array, id: string): Menu {
   };
 }
 
+export const parseMenu = (bytes: Uint8Array, id: string) => normalizeMenu(JSON.parse(new TextDecoder().decode(bytes)) as Partial<Menu>, id);
+
 export const serializeMenu = (menu: Menu) => new TextEncoder().encode(`${JSON.stringify(menu, null, 2)}\n`);
 
-export const itemAt = (menu: Menu, slot: number) => menu.items.find((i) => i.slots.includes(slot));
+/** Every item in the slot (its states), the one the game tries first leading. */
+export const itemsAt = (menu: Menu, slot: number) => menu.items.filter((i) => i.slots.includes(slot)).sort((a, b) => a.priority - b.priority);
+
+export const itemAt = (menu: Menu, slot: number): Item | undefined => itemsAt(menu, slot)[0];
 
 const patchItem = (menu: Menu, id: string, f: (item: Item) => Item): Menu => ({
   ...menu,
@@ -89,10 +118,41 @@ export function clearSlot(menu: Menu, slot: number): Menu {
 
 /** Moves one slot of an item; anything already at the destination is replaced. */
 export function moveSlot(menu: Menu, from: number, to: number): Menu {
-  const item = itemAt(menu, from);
-  if (!item || from === to) return menu;
-  const cleared = itemAt(menu, to)?.id === item.id ? menu : clearSlot(menu, to);
-  return patchItem(cleared, item.id, (i) => ({ ...i, slots: [...new Set(i.slots.map((s) => (s === from ? to : s)))] }));
+  const moved = new Set(itemsAt(menu, from).map((i) => i.id));
+  if (moved.size === 0 || from === to) return menu;
+  return {
+    ...menu,
+    items: menu.items
+      .map((i) => (moved.has(i.id) ? { ...i, slots: [...new Set(i.slots.map((s) => (s === from ? to : s)))] } : { ...i, slots: i.slots.filter((s) => s !== to) }))
+      .filter((i) => i.slots.length > 0),
+  };
+}
+
+/** Adds another state in the slots of `from`: a copy that the game tries just before it. */
+export function addState(menu: Menu, from: Item): { menu: Menu; id: string } {
+  const state: Item = {
+    ...newItem(menu, 0, from.material),
+    slots: [...from.slots],
+    amount: from.amount,
+    name: from.name,
+    lore: [...from.lore],
+    modelData: from.modelData,
+    glow: from.glow,
+    head: from.head,
+    priority: from.priority,
+  };
+  const pushed = (i: Item) => i.priority >= from.priority && i.slots.some((s) => from.slots.includes(s));
+  return { id: state.id, menu: { ...menu, items: [...menu.items.map((i) => (pushed(i) ? { ...i, priority: i.priority + 1 } : i)), state] } };
+}
+
+/** Moves a state one step earlier (-1) or later (1) among the states of a slot. */
+export function moveState(menu: Menu, slot: number, id: string, step: -1 | 1): Menu {
+  const order = itemsAt(menu, slot).map((i) => i.id);
+  const at = order.indexOf(id);
+  const to = at + step;
+  if (at < 0 || to < 0 || to >= order.length) return menu;
+  [order[at], order[to]] = [order[to], order[at]];
+  return { ...menu, items: menu.items.map((i) => (order.includes(i.id) ? { ...i, priority: order.indexOf(i.id) } : i)) };
 }
 
 /** Adds the slot to the item, or removes it when the item is already there. */

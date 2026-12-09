@@ -5,7 +5,7 @@
 
 use crate::yaml::{quote, Yaml};
 use crate::{Export, ExportFile};
-use nx_ir::{validate, Action, ActionKind, Item, Menu, Warning};
+use nx_ir::{validate, Action, ActionKind, Compare, Condition, ConditionKind, Item, Menu, Warning};
 use std::collections::BTreeMap;
 
 const DIR: &str = "plugins/DeluxeMenus";
@@ -65,6 +65,73 @@ fn click_key(click: &str) -> &'static str {
     }
 }
 
+fn requirement_key(click: &str) -> &'static str {
+    match click {
+        "left" => "left_click_requirement",
+        "right" => "right_click_requirement",
+        "shiftLeft" => "shift_left_click_requirement",
+        "shiftRight" => "shift_right_click_requirement",
+        _ => "middle_click_requirement",
+    }
+}
+
+/// Numbers go in bare; anything else (a placeholder, a typo) stays a string.
+fn number(value: &str) -> String {
+    if value.parse::<f64>().is_ok() { value.to_string() } else { quote(value) }
+}
+
+fn condition(y: &mut Yaml, c: &Condition) {
+    let not = if c.negate { "!" } else { "" };
+    let value = c.value.trim();
+    match c.kind {
+        ConditionKind::Permission => {
+            y.string("type", &format!("{not}has permission"));
+            y.string("permission", value);
+        }
+        ConditionKind::Money => {
+            y.string("type", &format!("{not}has money"));
+            if value.contains('%') { y.string("placeholder", value) } else { y.raw("amount", number(value)) }
+        }
+        ConditionKind::Levels => {
+            y.string("type", &format!("{not}has exp"));
+            y.raw("amount", number(value));
+            y.raw("level", true);
+        }
+        ConditionKind::Placeholder => {
+            // Number comparisons have no "not" form of their own: the opposite sign says the same.
+            let kind = match (c.compare, c.negate) {
+                (Compare::Is, false) => "string equals",
+                (Compare::Is, true) => "!string equals",
+                (Compare::Contains, false) => "string contains",
+                (Compare::Contains, true) => "!string contains",
+                (Compare::AtLeast, false) | (Compare::Less, true) => ">=",
+                (Compare::AtMost, false) | (Compare::More, true) => "<=",
+                (Compare::More, false) | (Compare::AtMost, true) => ">",
+                (Compare::Less, false) | (Compare::AtLeast, true) => "<",
+            };
+            y.string("type", kind);
+            y.string("input", value);
+            y.string("output", c.other.trim());
+        }
+    }
+}
+
+fn requirement(y: &mut Yaml, key: &str, conditions: &[Condition], deny: &[Action]) {
+    if conditions.is_empty() {
+        return;
+    }
+    y.map(key, |y| {
+        y.map("requirements", |y| {
+            for (i, c) in conditions.iter().enumerate() {
+                y.map(&format!("c{}", i + 1), |y| condition(y, c));
+            }
+        });
+        if !deny.is_empty() {
+            y.list("deny_commands", deny.iter().map(action));
+        }
+    });
+}
+
 fn menu_file(menu: &Menu, title: &str, component: bool) -> String {
     let mut y = Yaml::new();
     y.comment(HEADER);
@@ -74,6 +141,8 @@ fn menu_file(menu: &Menu, title: &str, component: bool) -> String {
         y.raw("register_command", true);
     }
     y.raw("size", menu.size());
+    // Priority only means something where items overlap.
+    let shares = |item: &Item| menu.items.iter().any(|o| o.id != item.id && o.slots.iter().any(|s| item.slots.contains(s)));
     y.map("items", |y| {
         for item in menu.items.iter().filter(|i| !i.slots.is_empty()) {
             y.map(&quote(&item.id), |y| {
@@ -84,6 +153,12 @@ fn menu_file(menu: &Menu, title: &str, component: bool) -> String {
                 match item.slots.as_slice() {
                     [one] => y.raw("slot", one),
                     many => y.list("slots", many),
+                }
+                if shares(item) {
+                    y.raw("priority", item.priority);
+                }
+                if item.update {
+                    y.raw("update", true);
                 }
                 match item.model_data {
                     Some(data) if component => y.map("model_data_component", |y| y.list("floats", [data])),
@@ -101,9 +176,11 @@ fn menu_file(menu: &Menu, title: &str, component: bool) -> String {
                     y.list("enchantments", ["LURE;1"]);
                     y.list("item_flags", ["HIDE_ENCHANTS"]);
                 }
+                requirement(y, "view_requirement", &item.view, &[]);
                 for (click, actions) in item.actions.each() {
                     if !actions.is_empty() {
                         y.list(click_key(click), actions.iter().map(action));
+                        requirement(y, requirement_key(click), &item.click, &item.deny);
                     }
                 }
             });
@@ -208,6 +285,85 @@ items:
         let out = export(&[sample()], &BTreeMap::new(), "1.21.1");
         assert_eq!(out.files[0].path, "plugins/DeluxeMenus/gui_menus/daily.yml");
         assert_eq!(out.files[0].content, expected);
+    }
+
+    #[test]
+    fn states_and_conditions() {
+        let cond = |kind, value: &str, compare, other: &str, negate| Condition { kind, value: value.into(), compare, other: other.into(), negate };
+        let claimed = Item {
+            id: "claimed".into(),
+            slots: vec![4],
+            material: "minecraft:minecart".into(),
+            view: vec![
+                cond(ConditionKind::Placeholder, "%daily_claimed%", Compare::Is, "yes", false),
+                cond(ConditionKind::Placeholder, "%player_level%", Compare::AtLeast, "5", true),
+            ],
+            update: true,
+            ..Item::default()
+        };
+        let gift = Item {
+            id: "gift".into(),
+            slots: vec![4],
+            priority: 1,
+            click: vec![
+                cond(ConditionKind::Permission, "daily.use", Compare::Is, "", false),
+                cond(ConditionKind::Money, "100", Compare::Is, "", false),
+                cond(ConditionKind::Money, "%price%", Compare::Is, "", true),
+                cond(ConditionKind::Levels, "3", Compare::Is, "", false),
+            ],
+            deny: vec![Action { kind: ActionKind::Message, value: "&cNot yet".into() }],
+            actions: Actions { left: vec![Action { kind: ActionKind::Close, value: String::new() }], ..Actions::default() },
+            ..Item::default()
+        };
+        let alone = Item { id: "alone".into(), slots: vec![0], priority: 7, ..Item::default() };
+        let menu = Menu { id: "daily".into(), rows: 1, items: vec![claimed, gift, alone], ..Menu::default() };
+        let expected = "\
+items:
+  'claimed':
+    material: MINECART
+    slot: 4
+    priority: 0
+    update: true
+    view_requirement:
+      requirements:
+        c1:
+          type: 'string equals'
+          input: '%daily_claimed%'
+          output: 'yes'
+        c2:
+          type: '<'
+          input: '%player_level%'
+          output: '5'
+  'gift':
+    material: STONE
+    slot: 4
+    priority: 1
+    left_click_commands:
+      - '[close]'
+    left_click_requirement:
+      requirements:
+        c1:
+          type: 'has permission'
+          permission: 'daily.use'
+        c2:
+          type: 'has money'
+          amount: 100
+        c3:
+          type: '!has money'
+          placeholder: '%price%'
+        c4:
+          type: 'has exp'
+          amount: 3
+          level: true
+      deny_commands:
+        - '[message] &cNot yet'
+  'alone':
+    material: STONE
+    slot: 0
+";
+        let out = export(&[menu], &BTreeMap::new(), "1.21.1");
+        assert!(out.files[0].content.ends_with(expected), "{}", out.files[0].content);
+        assert!(out.warnings.is_empty());
     }
 
     #[test]
