@@ -141,6 +141,12 @@ fn menu_file(menu: &Menu, title: &str, component: bool) -> String {
         y.raw("register_command", true);
     }
     y.raw("size", menu.size());
+    if !menu.on_open.is_empty() {
+        y.list("open_commands", menu.on_open.iter().map(action));
+    }
+    if !menu.on_close.is_empty() {
+        y.list("close_commands", menu.on_close.iter().map(action));
+    }
     // Priority only means something where items overlap.
     let shares = |item: &Item| menu.items.iter().any(|o| o.id != item.id && o.slots.iter().any(|s| item.slots.contains(s)));
     y.map("items", |y| {
@@ -364,6 +370,15 @@ items:
         let out = export(&[menu], &BTreeMap::new(), "1.21.1");
         assert!(out.files[0].content.ends_with(expected), "{}", out.files[0].content);
         assert!(out.warnings.is_empty());
+    }
+
+    #[test]
+    fn open_and_close_commands() {
+        let say = |text: &str| vec![Action { kind: ActionKind::Message, value: text.into() }];
+        let menu = Menu { id: "m".into(), rows: 1, on_open: say("hi"), on_close: say(" "), ..Menu::default() };
+        let out = export(&[menu], &BTreeMap::new(), "1.21.1");
+        assert!(out.files[0].content.contains("size: 9\nopen_commands:\n  - '[message] hi'\nclose_commands:\n  - '[message] '\nitems:\n"), "{}", out.files[0].content);
+        assert_eq!(out.warnings.iter().map(|w| (w.code, w.detail.as_str())).collect::<Vec<_>>(), [("emptyAction", "close")]);
     }
 
     #[test]

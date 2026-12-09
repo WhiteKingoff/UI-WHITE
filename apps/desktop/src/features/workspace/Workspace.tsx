@@ -77,8 +77,9 @@ export function Workspace({ project }: { project: ProjectInfo }) {
       {mode === "textures" || mode === "icons" ? (
         // Keyed so switching project or kind starts a clean editor.
         <PixelEditor key={`${project.path}|${mode}`} project={project} kind={mode} />
-      ) : mode === "menus" ? (
-        <MenuEditor key={project.path} project={project} />
+      ) : mode === "menus" || mode === "flows" ? (
+        // One editor for both modes, so the open menu and the selected slot survive the switch.
+        <MenuEditor key={project.path} project={project} view={mode === "flows" ? "flow" : "design"} />
       ) : (
         <main className="canvas-backdrop relative grid min-w-0 place-items-center overflow-hidden">
           <AnimatePresence mode="wait">

@@ -169,7 +169,7 @@ function ActionList({ actions, menus, onChange }: { actions: Action[]; menus: st
   );
 }
 
-function ConditionList({ conditions, onChange }: { conditions: Condition[]; onChange(conditions: Condition[]): void }) {
+export function ConditionList({ conditions, onChange }: { conditions: Condition[]; onChange(conditions: Condition[]): void }) {
   const { t } = useTranslation();
   const patch = (index: number, change: Partial<Condition>) => onChange(conditions.map((c, i) => (i === index ? { ...c, ...change } : c)));
   return (

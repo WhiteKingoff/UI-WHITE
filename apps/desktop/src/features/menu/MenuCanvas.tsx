@@ -60,6 +60,7 @@ export function MenuCanvas({
   background,
   selected,
   shown,
+  accent,
   onSelect,
   onCreate,
   onMove,
@@ -71,6 +72,8 @@ export function MenuCanvas({
   selected: number | null;
   /** Id of the state being edited: it is drawn in its slots instead of the first one. */
   shown: string | null;
+  /** Marks the selected slot in orange, as the source of the scenario beside it. */
+  accent?: boolean;
   onSelect(slot: number | null): void;
   onCreate(slot: number): void;
   onMove(from: number, to: number): void;
@@ -137,7 +140,7 @@ export function MenuCanvas({
               "absolute outline-none",
               !custom && "bg-[#8B8B8B] shadow-[inset_3px_3px_0_#373737,inset_-3px_-3px_0_#fff]",
               sameItem && "z-10 ring-2 ring-primary/70",
-              slot === selected && "z-20 ring-[3px] ring-primary",
+              slot === selected && (accent ? "z-20 ring-[3px] ring-orange-400" : "z-20 ring-[3px] ring-primary"),
               dragOver === slot && "z-20 ring-[3px] ring-white",
               "hover:brightness-110 focus-visible:ring-[3px] focus-visible:ring-primary",
             )}

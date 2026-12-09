@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import { restoreMcAssets } from "@/features/assets/mc";
 import { restorePack } from "@/features/assets/pack";
 import { ExportDialog } from "./ExportDialog";
+import { FlowPanel } from "./Flow";
 import templates from "./templates.json";
 import { ItemInspector, MenuSettings } from "./Inspector";
 import { MenuCanvas } from "./MenuCanvas";
@@ -118,8 +119,9 @@ function NewMenuDialog({
   );
 }
 
-export function MenuEditor({ project }: { project: ProjectInfo }) {
+export function MenuEditor({ project, view = "design" }: { project: ProjectInfo; view?: "design" | "flow" }) {
   const { t } = useTranslation();
+  const flow = view === "flow";
   const [ids, setIds] = useState<string[]>([]);
   const [textures, setTextures] = useState<string[]>([]);
   const [menu, setMenu] = useState<Menu | null>(null);
@@ -366,7 +368,7 @@ export function MenuEditor({ project }: { project: ProjectInfo }) {
   }, [confirmDelete]);
 
   return (
-    <div className="grid h-full min-h-0 grid-cols-[13rem_minmax(0,1fr)_19rem]">
+    <div className={cn("grid h-full min-h-0", flow ? "grid-cols-[13rem_minmax(0,1fr)]" : "grid-cols-[13rem_minmax(0,1fr)_19rem]")}>
       <aside className="flex min-h-0 flex-col border-r">
         <PanelTitle
           actions={
@@ -440,8 +442,10 @@ export function MenuEditor({ project }: { project: ProjectInfo }) {
                 {t("menu.export")}
               </Button>
             </div>
+            <div className={cn("flex min-h-0 flex-1", flow && "gap-3 p-3")}>
             <div
-              className="canvas-backdrop grid min-h-0 flex-1 place-items-center overflow-auto p-6"
+              className={cn("canvas-backdrop grid min-h-0 place-items-center overflow-auto", flow ? "shrink-0 rounded-xl border p-4" : "flex-1 p-6")}
+              style={flow ? { zoom: 2 / 3 } : undefined}
               onPointerDown={(e) => e.target === e.currentTarget && setSelected(null)}
             >
               <MenuCanvas
@@ -449,6 +453,7 @@ export function MenuEditor({ project }: { project: ProjectInfo }) {
                 background={background}
                 selected={selected}
                 shown={item?.id ?? null}
+                accent={flow}
                 onSelect={setSelected}
                 onCreate={(slot) => {
                   commit({ ...menu, items: [...menu.items, newItem(menu, slot)] });
@@ -457,6 +462,24 @@ export function MenuEditor({ project }: { project: ProjectInfo }) {
                 onMove={(from, to) => commit(moveSlot(menu, from, to))}
                 onToggle={(slot) => item && commit(toggleSlot(menu, item.id, slot))}
               />
+            </div>
+            {flow && (
+              <FlowPanel
+                menu={menu}
+                item={item}
+                states={states}
+                menus={ids.filter((id) => id !== menu.id)}
+                onItem={(patch) => item && commit(updateItem(menu, item.id, patch))}
+                onMenu={(patch) => commit({ ...menu, ...patch })}
+                onState={setStateId}
+                onAddState={() => {
+                  if (!item) return;
+                  const added = addState(menu, item);
+                  commit(added.menu);
+                  setStateId(added.id);
+                }}
+              />
+            )}
             </div>
           </>
         ) : (
@@ -475,6 +498,7 @@ export function MenuEditor({ project }: { project: ProjectInfo }) {
         )}
       </main>
 
+      {!flow && (
       <aside className="min-h-0 overflow-y-auto border-l">
         {menu &&
           (item ? (
@@ -513,6 +537,7 @@ export function MenuEditor({ project }: { project: ProjectInfo }) {
             </>
           ))}
       </aside>
+      )}
 
       <NewMenuDialog open={newOpen} taken={ids} onOpenChange={setNewOpen} onCreate={(id, title, template) => void create(id, title, template)} />
       <ExportDialog

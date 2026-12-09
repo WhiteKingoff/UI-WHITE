@@ -58,6 +58,9 @@ export interface Menu {
   rows: number;
   background: string | null;
   items: Item[];
+  /** Run when the menu opens and when it closes. */
+  onOpen: Action[];
+  onClose: Action[];
 }
 
 export const MENUS_DIR = "menus";
@@ -66,7 +69,7 @@ export const COLUMNS = 9;
 export const emptyActions = (): Record<Click, Action[]> => ({ left: [], right: [], shiftLeft: [], shiftRight: [], middle: [] });
 
 export function newMenu(id: string, title: string): Menu {
-  return { schemaVersion: 1, id, title, command: id, rows: 3, background: null, items: [] };
+  return { schemaVersion: 1, id, title, command: id, rows: 3, background: null, items: [], onOpen: [], onClose: [] };
 }
 
 export function newItem(menu: Menu, slot: number, material = "minecraft:stone"): Item {

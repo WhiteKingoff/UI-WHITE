@@ -22,6 +22,9 @@ pub struct Menu {
     /// Name of a texture sprite drawn behind the slots, if any.
     pub background: Option<String>,
     pub items: Vec<Item>,
+    /// Run when the menu opens and when it closes.
+    pub on_open: Vec<Action>,
+    pub on_close: Vec<Action>,
 }
 
 impl Default for Menu {
@@ -34,6 +37,8 @@ impl Default for Menu {
             rows: 3,
             background: None,
             items: Vec::new(),
+            on_open: Vec::new(),
+            on_close: Vec::new(),
         }
     }
 }
@@ -224,6 +229,11 @@ pub fn validate(menu: &Menu) -> Vec<Warning> {
     }
     if menu.command.contains(char::is_whitespace) || menu.command.starts_with('/') {
         warn("badCommand", None, menu.command.clone());
+    }
+    for (when, actions) in [("open", &menu.on_open), ("close", &menu.on_close)] {
+        if actions.iter().any(|a| a.kind.needs_value() && a.value.trim().is_empty()) {
+            warn("emptyAction", None, when.to_string());
+        }
     }
 
     let mut cells: Vec<Vec<&Item>> = vec![Vec::new(); usize::from(menu.size())];
