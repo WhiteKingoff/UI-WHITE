@@ -1,4 +1,4 @@
-import { FileImage, ImageUp, Plus, Tag, Trash2 } from "lucide-react";
+import { FileImage, ImageUp, LayoutGrid, Plus, Tag, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -42,7 +42,7 @@ export function SpriteList({
   current,
   onOpen,
   onNew,
-  onTag,
+  onGenerate,
   onImport,
   onDelete,
 }: {
@@ -51,8 +51,8 @@ export function SpriteList({
   current: string | null;
   onOpen(name: string): void;
   onNew(): void;
-  /** Opens the tag and rank generator. */
-  onTag(): void;
+  /** Opens the generator of this kind: menu backgrounds for textures, tags for icons. */
+  onGenerate(): void;
   onImport(): void;
   onDelete(name: string): void;
 }) {
@@ -73,8 +73,8 @@ export function SpriteList({
             <IconButton title={t("pixel.newSprite")} onClick={onNew}>
               <Plus />
             </IconButton>
-            <IconButton title={t("pixel.tag.title")} onClick={onTag}>
-              <Tag />
+            <IconButton title={t(kind === "icons" ? "pixel.tag.title" : "pixel.background.title")} onClick={onGenerate}>
+              {kind === "icons" ? <Tag /> : <LayoutGrid />}
             </IconButton>
             <IconButton title={t("pixel.importPng")} onClick={onImport}>
               <ImageUp />

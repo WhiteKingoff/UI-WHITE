@@ -104,10 +104,10 @@ export interface TagArt {
   rgba: Uint8Array;
 }
 
-type Rgb = [number, number, number];
+export type Rgb = [number, number, number];
 const rgb = (hex: string): Rgb => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16) || 0) as Rgb;
 /** Towards white for a positive amount, towards black for a negative one. */
-const tone = (c: Rgb, amount: number): Rgb => c.map((v) => Math.round(amount > 0 ? v + (255 - v) * amount : v * (1 + amount))) as Rgb;
+export const tone = (c: Rgb, amount: number): Rgb => c.map((v) => Math.round(amount > 0 ? v + (255 - v) * amount : v * (1 + amount))) as Rgb;
 
 /** Characters of `text` the tag font has no picture for. */
 export const unsupported = (text: string) => [...new Set([...text.toUpperCase()].filter((ch) => !GLYPHS[ch]))];

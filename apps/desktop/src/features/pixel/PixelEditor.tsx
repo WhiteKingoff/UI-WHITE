@@ -9,9 +9,9 @@ import { api, errorText, type FileEntry, type ProjectInfo } from "@/lib/ipc";
 import { CanvasView } from "./CanvasView";
 import { IconButton } from "./controls";
 import { SelectionOverlay } from "./SelectionOverlay";
+import { BackgroundDialog } from "./BackgroundDialog";
 import { SymbolDialog } from "./SymbolDialog";
 import { TagDialog } from "./TagDialog";
-import type { TagArt } from "./tag";
 import { TextOverlay } from "./TextOverlay";
 import { toHex } from "./color";
 import { ColorPanel } from "./ColorPanel";
@@ -160,7 +160,7 @@ export function PixelEditor({ project, kind }: { project: ProjectInfo; kind: Spr
   };
 
   /** A generated tag becomes a sprite of its own, ready to be touched up by hand. */
-  const createTag = async (name: string, art: TagArt) => {
+  const createTag = async (name: string, art: { w: number; h: number; rgba: Uint8Array }) => {
     try {
       const doc = PixelDoc.create(art.w, art.h);
       doc.paste(0, 0, art.w, art.h, art.rgba);
@@ -295,7 +295,7 @@ export function PixelEditor({ project, kind }: { project: ProjectInfo; kind: Spr
           current={editor?.name ?? null}
           onOpen={(name) => void open(name)}
           onNew={() => setNewOpen(true)}
-          onTag={() => setTagOpen(true)}
+          onGenerate={() => setTagOpen(true)}
           onImport={() => pickPng("sprite")}
           onDelete={(name) => void remove(name)}
         />
@@ -354,7 +354,11 @@ export function PixelEditor({ project, kind }: { project: ProjectInfo; kind: Spr
       </div>
 
       <SymbolDialog project={project} sprite={symbolOf} onClose={() => setSymbolOf(null)} />
-      <TagDialog open={tagOpen} taken={taken} onOpenChange={setTagOpen} onCreate={(name, art) => void createTag(name, art)} />
+      {kind === "textures" ? (
+        <BackgroundDialog open={tagOpen} taken={taken} onOpenChange={setTagOpen} onCreate={(name, art) => void createTag(name, art)} />
+      ) : (
+        <TagDialog open={tagOpen} taken={taken} onOpenChange={setTagOpen} onCreate={(name, art) => void createTag(name, art)} />
+      )}
       <NewSpriteDialog kind={kind} open={newOpen} taken={taken} onOpenChange={setNewOpen} onCreate={(n, w, h) => void create(n, w, h)} />
       <input
         ref={fileInput}
