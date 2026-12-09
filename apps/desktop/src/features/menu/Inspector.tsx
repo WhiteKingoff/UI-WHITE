@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ItemIcon, useHasIcon } from "@/features/assets/ItemIcon";
 import { ItemPicker } from "@/features/assets/ItemPicker";
+import { PackField } from "@/features/assets/pack";
 import { IconButton, PanelTitle } from "@/features/pixel/controls";
 import { cn } from "@/lib/utils";
 import { ItemTooltip } from "./mctext";
@@ -82,6 +83,7 @@ export function MenuSettings({
             ))}
           </select>
         </Field>
+        <PackField />
       </div>
     </section>
   );

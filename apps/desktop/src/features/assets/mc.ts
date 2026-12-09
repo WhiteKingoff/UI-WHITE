@@ -47,7 +47,7 @@ function db(): Promise<IDBDatabase> {
   });
 }
 
-async function stored<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+export async function stored<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   const database = await db();
   try {
     return await new Promise<T>((resolve, reject) => {

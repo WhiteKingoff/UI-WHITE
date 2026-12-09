@@ -19,6 +19,8 @@ struct State {
     result: Vec<u8>,
     /// Second output channel for binary results that accompany a JSON result.
     blob: Vec<u8>,
+    /// Default font of the loaded server resource pack.
+    fonts: Option<nx_mcassets::Fonts>,
     dirty: [i32; 4],
 }
 
@@ -445,6 +447,51 @@ pub unsafe extern "C" fn nx_mc_atlas(ptr: *const u8, len: usize, icon: u32) -> i
         }),
         Err(nx_mcassets::Error::NotAJar) => ERR_NOT_A_JAR,
         Err(nx_mcassets::Error::NoItems) => ERR_NO_ITEMS,
-        Err(nx_mcassets::Error::BadSize) => ERR_BAD_ARG,
+        Err(nx_mcassets::Error::BadSize | nx_mcassets::Error::NoFont) => ERR_BAD_ARG,
     }
+}
+
+const ERR_NO_FONT: i32 = 112;
+
+/// Loads the default font of a server resource pack (zip), replacing the previous one.
+/// Result buffer: `{"glyphs":123}`.
+///
+/// # Safety
+/// See [`input`].
+#[no_mangle]
+pub unsafe extern "C" fn nx_font_load(ptr: *const u8, len: usize) -> i32 {
+    match nx_mcassets::Fonts::load(input(ptr, len)) {
+        Ok(fonts) => STATE.with(|s| {
+            let s = &mut *s.borrow_mut();
+            s.result = format!("{{\"glyphs\":{}}}", fonts.len()).into_bytes();
+            s.fonts = Some(fonts);
+            0
+        }),
+        Err(nx_mcassets::Error::NotAJar) => ERR_NOT_A_JAR,
+        Err(_) => ERR_NO_FONT,
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn nx_font_clear() {
+    STATE.with(|s| s.borrow_mut().fonts = None);
+}
+
+/// Draws the pack-defined characters of a string (a menu title).
+/// Result buffer: `{"x":-8,"y":-6,"width":176,"height":166,"textX":8,"glyphs":3}` in GUI pixels
+/// relative to the start of the text; blob buffer: a PNG of that size, empty when nothing is drawn.
+///
+/// # Safety
+/// See [`input`].
+#[no_mangle]
+pub unsafe extern "C" fn nx_font_render(ptr: *const u8, len: usize) -> i32 {
+    let Ok(text) = std::str::from_utf8(input(ptr, len)) else { return ERR_BAD_ARG };
+    STATE.with(|s| {
+        let s = &mut *s.borrow_mut();
+        let Some(fonts) = &s.fonts else { return ERR_NO_FONT };
+        let title = fonts.render(text);
+        s.blob = if title.width > 0 && title.height > 0 { nx_pixel::encode_png(title.width, title.height, &title.rgba).unwrap_or_default() } else { Vec::new() };
+        s.result = serde_json::to_vec(&title).unwrap_or_default();
+        0
+    })
 }

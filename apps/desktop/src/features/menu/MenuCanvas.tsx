@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { ItemIcon, useHasIcon } from "@/features/assets/ItemIcon";
 import { shortId } from "@/features/assets/mc";
+import { stripGlyphs, useTitleArt } from "@/features/assets/pack";
 import { cn } from "@/lib/utils";
-import { stripLegacy } from "./mctext";
+import { McText } from "./mctext";
 import { COLUMNS, type Item, itemAt, type Menu } from "./model";
 
 /** CSS pixels per GUI pixel. The vanilla container is 176 GUI pixels wide. */
@@ -76,24 +77,46 @@ export function MenuCanvas({
   const [dragOver, setDragOver] = useState<number | null>(null);
   const height = 114 + menu.rows * 18;
   const selectedItem = selected === null ? undefined : itemAt(menu, selected);
+  // Characters from the server pack's font: usually the menu's own background.
+  const art = useTitleArt(menu.title);
+  const custom = !!background || !!art?.url;
 
   return (
     <div
       className="relative shrink-0 select-none"
-      style={{ width: px(176), height: px(height) }}
+      style={{
+        width: px(176),
+        height: px(height),
+        // Pack backgrounds are often larger than the window: make room so nothing is cut off.
+        marginTop: px(Math.max(0, -(6 + (art?.y ?? 0)))),
+        marginLeft: px(Math.max(0, -(8 + (art?.x ?? 0)))),
+        marginRight: px(Math.max(0, 8 + (art?.x ?? 0) + (art?.width ?? 0) - 176)),
+        marginBottom: px(Math.max(0, 6 + (art?.y ?? 0) + (art?.height ?? 0) - height)),
+      }}
       onPointerDown={(e) => e.target === e.currentTarget && onSelect(null)}
     >
-      {background ? (
+      {custom ? (
+        background && (
         <img src={background} alt="" draggable={false} className="pixelated pointer-events-none absolute top-0 left-0 max-w-none origin-top-left" style={{ transform: `scale(${SCALE})` }} />
+        )
       ) : (
         <div className="pointer-events-none absolute inset-0 rounded-[9px] border-[3px] border-[#1b1b1b] bg-[#C6C6C6] shadow-[inset_3px_3px_0_#fff,inset_-3px_-3px_0_#555]" />
       )}
 
+      {art?.url && (
+        <img
+          src={art.url}
+          alt=""
+          draggable={false}
+          className="pixelated pointer-events-none absolute max-w-none"
+          style={{ left: px(8 + art.x), top: px(6 + art.y), width: px(art.width), height: px(art.height) }}
+        />
+      )}
       <div
-        className="pointer-events-none absolute truncate font-mono text-[15px] leading-none text-[#404040]"
-        style={{ left: px(8), top: px(6), width: px(160) }}
+        className="pointer-events-none absolute truncate font-mono text-[15px] leading-none"
+        style={{ left: px(8 + (art?.textX ?? 0)), top: px(6), maxWidth: px(168) }}
       >
-        {stripLegacy(menu.title)}
+        <McText text={stripGlyphs(menu.title)} fallback="#404040" />
       </div>
 
       {Array.from({ length: menu.rows * COLUMNS }, (_, slot) => {
@@ -108,7 +131,7 @@ export function MenuCanvas({
             title={item ? `${shortId(item.material)} · ${slot}` : String(slot)}
             className={cn(
               "absolute outline-none",
-              !background && "bg-[#8B8B8B] shadow-[inset_3px_3px_0_#373737,inset_-3px_-3px_0_#fff]",
+              !custom && "bg-[#8B8B8B] shadow-[inset_3px_3px_0_#373737,inset_-3px_-3px_0_#fff]",
               sameItem && "z-10 ring-2 ring-primary/70",
               slot === selected && "z-20 ring-[3px] ring-primary",
               dragOver === slot && "z-20 ring-[3px] ring-white",

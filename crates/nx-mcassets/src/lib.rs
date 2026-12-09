@@ -9,11 +9,13 @@
 //! shulker boxes and beds. The rest (banners, shields, the dragon head, …) get a
 //! block with the model's particle texture and are marked [`Item::approx`].
 
+mod font;
 mod jar;
 mod model;
 mod render;
 mod special;
 
+pub use font::{Fonts, Title};
 pub use jar::Jar;
 
 use model::{Assets, Look};
@@ -32,6 +34,8 @@ pub enum Error {
     NoItems,
     #[error("icon size must be between 16 and 64")]
     BadSize,
+    #[error("the pack defines no characters in the default font")]
+    NoFont,
 }
 
 #[derive(Serialize, Debug, PartialEq, Eq)]

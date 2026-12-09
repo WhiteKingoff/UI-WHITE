@@ -13,6 +13,7 @@ import { api, errorText, type ProjectInfo } from "@/lib/ipc";
 import { slugify } from "@/lib/targets";
 import { cn } from "@/lib/utils";
 import { restoreMcAssets } from "@/features/assets/mc";
+import { restorePack } from "@/features/assets/pack";
 import { ExportDialog } from "./ExportDialog";
 import templates from "./templates.json";
 import { ItemInspector, MenuSettings } from "./Inspector";
@@ -130,7 +131,10 @@ export function MenuEditor({ project }: { project: ProjectInfo }) {
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [background, setBackground] = useState<string | null>(null);
   const [exported, setExported] = useState<ExportResult | null>(null);
-  useEffect(() => void restoreMcAssets(), []);
+  useEffect(() => {
+    void restoreMcAssets();
+    void restorePack();
+  }, []);
   // Start from the pack plugin chosen for the project, if any.
   const [delivery, setDelivery] = useState<Delivery>(() => DELIVERIES.find((d) => project.manifest.targets.includes(d)) ?? "vanilla");
 

@@ -45,6 +45,9 @@ interface Wasm {
   nx_layer_import_png(id: number, namePtr: number, nameLen: number, ptr: number, len: number): number;
   nx_export(target: number, ptr: number, len: number): number;
   nx_mc_atlas(ptr: number, len: number, icon: number): number;
+  nx_font_load(ptr: number, len: number): number;
+  nx_font_clear(): void;
+  nx_font_render(ptr: number, len: number): number;
 }
 
 let wasm: Wasm | null = null;
@@ -75,6 +78,7 @@ const ERROR_KEYS: Record<number, string> = {
   9: "format",
   110: "notAJar",
   111: "noItems",
+  112: "noFont",
 };
 
 /** `key` maps to an i18n message under `pixel.errors`. */
@@ -350,4 +354,34 @@ export function buildMcAtlas(jar: Uint8Array, icon: number): McAtlas {
   check(withBytes(jar, (p, n) => w().nx_mc_atlas(p, n, icon)));
   const atlas = JSON.parse(decoder.decode(takeResult())) as Omit<McAtlas, "png">;
   return { ...atlas, png: new Uint8Array(w().memory.buffer, w().nx_blob_ptr(), w().nx_blob_len()).slice() };
+}
+
+/** Loads the default font of a server resource pack; returns how many characters it defines. */
+export function loadPackFont(zip: Uint8Array): number {
+  check(withBytes(zip, (p, n) => w().nx_font_load(p, n)));
+  return (JSON.parse(decoder.decode(takeResult())) as { glyphs: number }).glyphs;
+}
+
+export function clearPackFont() {
+  wasm?.nx_font_clear();
+}
+
+/** Pack-defined characters of a string, in GUI pixels relative to where the text starts. */
+export interface TitleArt {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  /** Where the first ordinary letter goes. */
+  textX: number;
+  /** How many characters of the string the pack defines. */
+  glyphs: number;
+  png: Uint8Array | null;
+}
+
+export function renderTitle(text: string): TitleArt {
+  check(withBytes(encoder.encode(text), (p, n) => w().nx_font_render(p, n)));
+  const layout = JSON.parse(decoder.decode(takeResult())) as Omit<TitleArt, "png">;
+  const len = w().nx_blob_len();
+  return { ...layout, png: len > 0 ? new Uint8Array(w().memory.buffer, w().nx_blob_ptr(), len).slice() : null };
 }
