@@ -622,7 +622,7 @@ export function MenuEditor({ project, view = "design" }: { project: ProjectInfo;
                 commit(added.menu);
                 setStateId(added.id);
               }}
-              onMoveState={(step) => selected !== null && commit(moveState(menu, selected, item.id, step))}
+              onMoveState={(step, toEnd) => selected !== null && commit(moveState(menu, selected, item.id, step, toEnd))}
               onChange={(patch) => commit(updateItem(menu, item.id, patch))}
               onDelete={() => commit({ ...menu, items: menu.items.filter((i) => i.id !== item.id) })}
             />

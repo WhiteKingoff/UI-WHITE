@@ -266,7 +266,7 @@ export function ItemInspector({
   states: Item[];
   onState(id: string): void;
   onAddState(): void;
-  onMoveState(step: -1 | 1): void;
+  onMoveState(step: -1 | 1, toEnd: boolean): void;
   /** Ids of the other menus in the project, for "open menu" actions. */
   menus: string[];
   onChange(patch: Partial<Item>): void;
@@ -317,10 +317,10 @@ export function ItemInspector({
             </IconButton>
             {states.length > 1 && (
               <>
-                <IconButton title={t("menu.stateUp")} onClick={() => onMoveState(-1)}>
+                <IconButton title={`${t("menu.stateUp")} · ${t("shift.toTop")}`} onClick={(e) => onMoveState(-1, e.shiftKey)}>
                   <ArrowUp />
                 </IconButton>
-                <IconButton title={t("menu.stateDown")} onClick={() => onMoveState(1)}>
+                <IconButton title={`${t("menu.stateDown")} · ${t("shift.toBottom")}`} onClick={(e) => onMoveState(1, e.shiftKey)}>
                   <ArrowDown />
                 </IconButton>
               </>

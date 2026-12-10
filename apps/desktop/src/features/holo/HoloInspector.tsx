@@ -94,9 +94,13 @@ export function HoloInspector({ hologram, page, part, onChange, onSelect }: { ho
             size="icon"
             variant="ghost"
             className="size-7"
-            title={t("holo.up")}
+            title={`${t("holo.up")} · ${t("shift.toTop")}`}
             disabled={index === 0}
-            onClick={() => (setPage({ lines: move(lines, index, index - 1) }), onSelect({ line: index - 1 }))}
+            onClick={(e) => {
+              const to = e.shiftKey ? 0 : index - 1;
+              setPage({ lines: move(lines, index, to) });
+              onSelect({ line: to });
+            }}
           >
             <ArrowUp />
           </UiButton>
@@ -104,9 +108,13 @@ export function HoloInspector({ hologram, page, part, onChange, onSelect }: { ho
             size="icon"
             variant="ghost"
             className="size-7"
-            title={t("holo.down")}
+            title={`${t("holo.down")} · ${t("shift.toBottom")}`}
             disabled={index === lines.length - 1}
-            onClick={() => (setPage({ lines: move(lines, index, index + 1) }), onSelect({ line: index + 1 }))}
+            onClick={(e) => {
+              const to = e.shiftKey ? lines.length - 1 : index + 1;
+              setPage({ lines: move(lines, index, to) });
+              onSelect({ line: to });
+            }}
           >
             <ArrowDown />
           </UiButton>

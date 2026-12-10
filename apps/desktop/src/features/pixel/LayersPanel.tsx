@@ -51,16 +51,16 @@ export function LayersPanel({ onImportLayer }: { onImportLayer(): void }) {
               <Copy />
             </IconButton>
             <IconButton
-              title={t("pixel.layerUp")}
+              title={`${t("pixel.layerUp")} · ${t("shift.toTop")}`}
               disabled={active === top}
-              onClick={() => editor.act((d) => d.moveLayer(active, active + 1))}
+              onClick={(e) => editor.act((d) => d.moveLayer(active, e.shiftKey ? top : active + 1))}
             >
               <ArrowUp />
             </IconButton>
             <IconButton
-              title={t("pixel.layerDown")}
+              title={`${t("pixel.layerDown")} · ${t("shift.toBottom")}`}
               disabled={active === 0}
-              onClick={() => editor.act((d) => d.moveLayer(active, active - 1))}
+              onClick={(e) => editor.act((d) => d.moveLayer(active, e.shiftKey ? 0 : active - 1))}
             >
               <ArrowDown />
             </IconButton>

@@ -6,14 +6,15 @@ import { Input as UiInput } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { ACTION_KINDS, AFTER_ACTIONS, type Button, DIALOG_KINDS, type Dialog, INPUT_KINDS, type Input, macros, newButton, type Part } from "./model";
 
-function PartActions({ onUp, onDown, onDelete }: { onUp?(): void; onDown?(): void; onDelete(): void }) {
+/** Up, down (with Shift: to the top, to the bottom) and delete for a part at `index` of `count`. */
+function PartActions({ index, count, onMove, onDelete }: { index: number; count: number; onMove(to: number): void; onDelete(): void }) {
   const { t } = useTranslation();
   return (
     <div className="flex gap-0.5">
-      <UiButton size="icon" variant="ghost" className="size-7" title={t("dialog.up")} disabled={!onUp} onClick={onUp}>
+      <UiButton size="icon" variant="ghost" className="size-7" title={`${t("dialog.up")} · ${t("shift.toTop")}`} disabled={index === 0} onClick={(e) => onMove(e.shiftKey ? 0 : index - 1)}>
         <ArrowUp />
       </UiButton>
-      <UiButton size="icon" variant="ghost" className="size-7" title={t("dialog.down")} disabled={!onDown} onClick={onDown}>
+      <UiButton size="icon" variant="ghost" className="size-7" title={`${t("dialog.down")} · ${t("shift.toBottom")}`} disabled={index >= count - 1} onClick={(e) => onMove(e.shiftKey ? count - 1 : index + 1)}>
         <ArrowDown />
       </UiButton>
       <UiButton size="icon" variant="ghost" className="size-7" title={t("dialog.remove")} onClick={onDelete}>
@@ -204,8 +205,9 @@ export function DialogInspector({
         <div className="flex items-center">
           <span className="flex-1 text-xs font-medium text-muted-foreground uppercase">{t(`dialog.bodyKinds.${b.kind}`)}</span>
           <PartActions
-            onUp={part.index > 0 ? () => (set({ body: move(dialog.body, part.index, part.index - 1) }), onSelect({ kind: "body", index: part.index - 1 })) : undefined}
-            onDown={part.index < dialog.body.length - 1 ? () => (set({ body: move(dialog.body, part.index, part.index + 1) }), onSelect({ kind: "body", index: part.index + 1 })) : undefined}
+            index={part.index}
+            count={dialog.body.length}
+            onMove={(to) => (set({ body: move(dialog.body, part.index, to) }), onSelect({ kind: "body", index: to }))}
             onDelete={() => (set({ body: dialog.body.filter((_, i) => i !== part.index) }), onSelect(null))}
           />
         </div>
@@ -229,10 +231,9 @@ export function DialogInspector({
         <div className="flex items-center">
           <span className="flex-1 text-xs font-medium text-muted-foreground uppercase">{t(`dialog.inputs.${input.kind}`)}</span>
           <PartActions
-            onUp={part.index > 0 ? () => (set({ inputs: move(dialog.inputs, part.index, part.index - 1) }), onSelect({ kind: "input", index: part.index - 1 })) : undefined}
-            onDown={
-              part.index < dialog.inputs.length - 1 ? () => (set({ inputs: move(dialog.inputs, part.index, part.index + 1) }), onSelect({ kind: "input", index: part.index + 1 })) : undefined
-            }
+            index={part.index}
+            count={dialog.inputs.length}
+            onMove={(to) => (set({ inputs: move(dialog.inputs, part.index, to) }), onSelect({ kind: "input", index: to }))}
             onDelete={() => (set({ inputs: dialog.inputs.filter((_, i) => i !== part.index) }), onSelect(null))}
           />
         </div>
@@ -270,8 +271,9 @@ export function DialogInspector({
             !fixed &&
             dialog.kind !== "list" && (
               <PartActions
-                onUp={index > 0 ? () => (set({ buttons: move(dialog.buttons, index, index - 1) }), onSelect({ kind: "button", index: index - 1 })) : undefined}
-                onDown={index < dialog.buttons.length - 1 ? () => (set({ buttons: move(dialog.buttons, index, index + 1) }), onSelect({ kind: "button", index: index + 1 })) : undefined}
+                index={index}
+                count={dialog.buttons.length}
+                onMove={(to) => (set({ buttons: move(dialog.buttons, index, to) }), onSelect({ kind: "button", index: to }))}
                 onDelete={() => (set({ buttons: dialog.buttons.filter((_, i) => i !== index) }), onSelect(null))}
               />
             )

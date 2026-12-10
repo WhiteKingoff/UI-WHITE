@@ -286,7 +286,14 @@ export function HudCanvas({
                 ev.currentTarget.setPointerCapture(ev.pointerId);
                 setDrag({ id: e.id, x0: ev.clientX, y0: ev.clientY, dx: 0, dy: 0 });
               }}
-              onPointerMove={(ev) => moving && setDrag({ ...drag, dx: Math.round((ev.clientX - drag.x0) / k), dy: Math.round((ev.clientY - drag.y0) / k) })}
+              onPointerMove={(ev) => {
+                if (!moving) return;
+                let dx = Math.round((ev.clientX - drag.x0) / k);
+                let dy = Math.round((ev.clientY - drag.y0) / k);
+                // Shift keeps the drag on one axis.
+                if (ev.shiftKey) [dx, dy] = Math.abs(dx) >= Math.abs(dy) ? [dx, 0] : [0, dy];
+                setDrag({ ...drag, dx, dy });
+              }}
               onPointerUp={() => {
                 if (moving && (drag.dx || drag.dy)) onMove(e.id, e.x + drag.dx, e.y + drag.dy);
                 setDrag(null);

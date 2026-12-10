@@ -3,6 +3,9 @@ import { createRoot } from "react-dom/client";
 import "./index.css";
 import "./app/i18n";
 import App from "./App";
+import { installShiftStep } from "./app/numberStep";
+
+installShiftStep();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

@@ -127,10 +127,10 @@ export function Timeline() {
           <IconButton title={t("pixel.frames.add")} onClick={() => editor.act((d) => d.addFrame(false))}>
             <Plus />
           </IconButton>
-          <IconButton title={t("pixel.frames.left")} disabled={frame === 0} onClick={() => editor.act((d) => d.moveFrame(frame, frame - 1))}>
+          <IconButton title={`${t("pixel.frames.left")} · ${t("shift.toStart")}`} disabled={frame === 0} onClick={(e) => editor.act((d) => d.moveFrame(frame, e.shiftKey ? 0 : frame - 1))}>
             <ArrowLeft />
           </IconButton>
-          <IconButton title={t("pixel.frames.right")} disabled={frame === count - 1} onClick={() => editor.act((d) => d.moveFrame(frame, frame + 1))}>
+          <IconButton title={`${t("pixel.frames.right")} · ${t("shift.toEnd")}`} disabled={frame === count - 1} onClick={(e) => editor.act((d) => d.moveFrame(frame, e.shiftKey ? count - 1 : frame + 1))}>
             <ArrowRight />
           </IconButton>
           <IconButton title={t("pixel.frames.delete")} disabled={count === 1} onClick={() => editor.act((d) => d.removeFrame(frame))}>

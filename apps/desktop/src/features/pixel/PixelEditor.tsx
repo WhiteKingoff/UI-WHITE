@@ -19,7 +19,7 @@ import { TextOverlay } from "./TextOverlay";
 import { toHex } from "./color";
 import { ColorPanel } from "./ColorPanel";
 import { Editor, EditorContext } from "./editor";
-import { type Clip, EngineError, loadEngine, PixelDoc } from "./engine";
+import { type Clip, EngineError, loadEngine, PixelDoc, TOOL_CODE } from "./engine";
 import { LayersPanel } from "./LayersPanel";
 import { OptionsBar } from "./OptionsBar";
 import { OnionSkin, Timeline } from "./Timeline";
@@ -133,6 +133,9 @@ async function readClipImage(file: Blob): Promise<Clip> {
   const data = ctx.getImageData(0, 0, bitmap.width, bitmap.height).data;
   return { x: 0, y: 0, width: bitmap.width, height: bitmap.height, rgba: new Uint8Array(data.buffer.slice(0)) };
 }
+
+/** Arrow keys for nudging with the move tool. */
+const NUDGE = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as const;
 
 /** Aseprite's own files, imported with their layers and frames. */
 const ASEPRITE = /\.(ase|aseprite)$/i;
@@ -470,6 +473,17 @@ export function PixelEditor({ project, kind }: { project: ProjectInfo; kind: Spr
       else if (e.code === "BracketRight") s.setSize(s.size + 1);
       else if (e.code === "Equal" || e.code === "NumpadAdd") current?.renderer?.zoomStep(1);
       else if (e.code === "Minus" || e.code === "NumpadSubtract") current?.renderer?.zoomStep(-1);
+      else if (current && s.tool === "move" && e.code in NUDGE) {
+        // Arrows nudge the layer (or the selected pixels) by a pixel; Shift by ten.
+        e.preventDefault();
+        const step = e.shiftKey ? 10 : 1;
+        const [dx, dy] = NUDGE[e.code as keyof typeof NUDGE];
+        current.act((d) => {
+          d.strokeBegin(TOOL_CODE.move, 0, 1, 0, 0, 0);
+          d.strokeMove(dx * step, dy * step);
+          d.strokeEnd();
+        });
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);

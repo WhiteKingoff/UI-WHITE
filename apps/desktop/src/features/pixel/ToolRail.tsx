@@ -27,6 +27,8 @@ const GROUPS: ToolId[][] = [["move"], ["select", "lasso", "wand"], ["pencil", "e
 
 export function ToolRail() {
   const { t } = useTranslation();
+  // Some tools have no Shift behaviour: their entry is empty.
+  const shiftHints = t("pixel.shiftHints", { returnObjects: true }) as Record<string, string>;
   const tool = usePixel((s) => s.tool);
   const set = usePixel((s) => s.set);
   return (
@@ -39,7 +41,7 @@ export function ToolRail() {
               key={id}
               className="size-8 border bg-card"
               active={tool === id}
-              title={`${t(`pixel.tools.${id}`)} (${TOOL_KEYS[id]})`}
+              title={`${t(`pixel.tools.${id}`)} (${TOOL_KEYS[id]})${shiftHints[id] ? `\n${shiftHints[id]}` : ""}`}
               onClick={() => set({ tool: id })}
             >
               {ICONS[id]}

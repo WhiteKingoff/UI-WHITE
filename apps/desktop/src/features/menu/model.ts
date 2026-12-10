@@ -175,12 +175,12 @@ export function addState(menu: Menu, from: Item): { menu: Menu; id: string } {
 }
 
 /** Moves a state one step earlier (-1) or later (1) among the states of a slot. */
-export function moveState(menu: Menu, slot: number, id: string, step: -1 | 1): Menu {
+export function moveState(menu: Menu, slot: number, id: string, step: -1 | 1, toEnd = false): Menu {
   const order = itemsAt(menu, slot).map((i) => i.id);
   const at = order.indexOf(id);
-  const to = at + step;
-  if (at < 0 || to < 0 || to >= order.length) return menu;
-  [order[at], order[to]] = [order[to], order[at]];
+  const to = toEnd ? (step < 0 ? 0 : order.length - 1) : at + step;
+  if (at < 0 || to < 0 || to >= order.length || to === at) return menu;
+  order.splice(to, 0, ...order.splice(at, 1));
   return { ...menu, items: menu.items.map((i) => (order.includes(i.id) ? { ...i, priority: order.indexOf(i.id) } : i)) };
 }
 

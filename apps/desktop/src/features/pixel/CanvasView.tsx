@@ -10,16 +10,19 @@ import { isSelectTool, usePixel } from "./store";
 type Drag =
   | { kind: "pan"; x: number; y: number }
   | { kind: "pick"; secondary: boolean }
-  | { kind: "stroke"; sx: number; sy: number; shape: "line" | "box" | null }
+  | { kind: "stroke"; sx: number; sy: number; shape: Shape | null; freehand: boolean; lx: number; ly: number }
   | { kind: "scale"; hx: number; hy: number; box: [number, number, number, number]; rect: [number, number, number, number] }
-  | { kind: "select"; lasso: boolean; mode: 0 | 1 | 2; sx: number; sy: number; x: number; y: number; points: number[] };
+  | { kind: "select"; lasso: boolean; mode: 0 | 1 | 2; sx: number; sy: number; x: number; y: number; points: number[]; shiftAtStart: boolean };
 
-/** Shift while dragging: lines snap to 45° steps, boxes become squares. */
-function constrain(shape: "line" | "box", sx: number, sy: number, x: number, y: number): [number, number] {
+type Shape = "line" | "box" | "axis";
+
+/** Shift while dragging: lines snap to 45° steps, boxes become squares, moves keep to one axis. */
+function constrain(shape: Shape, sx: number, sy: number, x: number, y: number): [number, number] {
   const dx = x - sx;
   const dy = y - sy;
   const ax = Math.abs(dx);
   const ay = Math.abs(dy);
+  if (shape === "axis") return ax >= ay ? [x, sy] : [sx, y];
   if (shape === "line") {
     if (ax > 2 * ay) return [x, sy];
     if (ay > 2 * ax) return [sx, y];
@@ -33,6 +36,8 @@ export function CanvasView({ editor }: { editor: Editor }) {
   const rendererRef = useRef<CanvasRenderer | null>(null);
   const drag = useRef<Drag | null>(null);
   const space = useRef(false);
+  /** Where the last freehand stroke ended: Shift+click draws a straight line from there. */
+  const lastPoint = useRef<[number, number] | null>(null);
   const dark = useResolvedTheme() === "dark";
   const grid = usePixel((s) => s.grid);
   const mirrorX = usePixel((s) => s.mirrorX);
@@ -155,7 +160,7 @@ export function CanvasView({ editor }: { editor: Editor }) {
     if (isSelectTool(tool)) {
       const mode = e.shiftKey ? SELECT_MODE.add : e.altKey ? SELECT_MODE.subtract : SELECT_MODE.replace;
       if (tool === "wand") editor.act((doc) => doc.selectWand(x, y, s.contiguous, mode));
-      else drag.current = { kind: "select", lasso: tool === "lasso", mode, sx: x, sy: y, x, y, points: [x, y] };
+      else drag.current = { kind: "select", lasso: tool === "lasso", mode, sx: x, sy: y, x, y, points: [x, y], shiftAtStart: e.shiftKey };
       return;
     }
 
@@ -165,7 +170,8 @@ export function CanvasView({ editor }: { editor: Editor }) {
       return;
     }
     if (tool === "fill") {
-      editor.act((doc) => doc.fill(x, y, color, s.contiguous));
+      // Shift fills the other way: every pixel of that colour, or only the touching ones.
+      editor.act((doc) => doc.fill(x, y, color, e.shiftKey ? !s.contiguous : s.contiguous));
       return;
     }
 
@@ -182,10 +188,16 @@ export function CanvasView({ editor }: { editor: Editor }) {
     const ink = tool === "eraser" ? pack(0, 0, 0, 255) : color;
     // A gradient runs from the button's colour to the other one.
     const ink2 = secondary ? s.primary : s.secondary;
-    const started = editor.act((doc) => doc.strokeBegin(TOOL_CODE[tool], ink, s.size, flags, x, y, ink2));
+    const freehand = tool === "pencil" || tool === "eraser" || tool === "dither" || tool === "shade";
+    // Shift+click with a brush: a straight line from where the last stroke ended.
+    const from = freehand && e.shiftKey && lastPoint.current ? lastPoint.current : null;
+    const started = editor.act((doc) => {
+      doc.strokeBegin(TOOL_CODE[tool], ink, s.size, flags, from ? from[0] : x, from ? from[1] : y, ink2);
+      if (from) doc.strokeMove(x, y);
+    });
     if (started) {
-      const shape = tool === "line" || tool === "gradient" ? "line" : tool === "rect" || tool === "ellipse" ? "box" : null;
-      drag.current = { kind: "stroke", sx: x, sy: y, shape };
+      const shape: Shape | null = tool === "line" || tool === "gradient" ? "line" : tool === "rect" || tool === "ellipse" ? "box" : tool === "move" ? "axis" : null;
+      drag.current = { kind: "stroke", sx: x, sy: y, shape, freehand, lx: x, ly: y };
     }
   };
 
@@ -216,6 +228,18 @@ export function CanvasView({ editor }: { editor: Editor }) {
       if (d.hx === 2) x1 = Math.max(gx, x0 + 1);
       if (d.hy === 0) y0 = Math.min(gy, y1 - 1);
       if (d.hy === 2) y1 = Math.max(gy, y0 + 1);
+      // Shift keeps the proportions: by the side that grew more, from the opposite corner or edge.
+      if (e.shiftKey) {
+        const [bw, bh] = [d.box[2], d.box[3]];
+        const k = d.hx === 1 ? (y1 - y0) / bh : d.hy === 1 ? (x1 - x0) / bw : Math.max((x1 - x0) / bw, (y1 - y0) / bh);
+        const [w, h] = [Math.max(1, Math.round(bw * k)), Math.max(1, Math.round(bh * k))];
+        if (d.hx === 0) x0 = x1 - w;
+        else if (d.hx === 2) x1 = x0 + w;
+        else [x0, x1] = [d.box[0] + Math.round((bw - w) / 2), d.box[0] + Math.round((bw - w) / 2) + w];
+        if (d.hy === 0) y0 = y1 - h;
+        else if (d.hy === 2) y1 = y0 + h;
+        else [y0, y1] = [d.box[1] + Math.round((bh - h) / 2), d.box[1] + Math.round((bh - h) / 2) + h];
+      }
       d.rect = [x0, y0, x1 - x0, y1 - y0];
       s.set({ selectPreview: `M${x0} ${y0}H${x1}V${y1}H${x0}Z` });
       return;
@@ -229,17 +253,20 @@ export function CanvasView({ editor }: { editor: Editor }) {
     renderer.invalidate();
 
     if (d?.kind === "pick") pick(x, y, d.secondary);
-    if (d?.kind === "select" && (d.x !== x || d.y !== y)) {
-      d.x = x;
-      d.y = y;
+    // Shift pressed after the drag began makes the box square (Shift at the start means "add").
+    const [bx, by] = d?.kind === "select" && !d.lasso && e.shiftKey && !d.shiftAtStart ? constrain("box", d.sx, d.sy, x, y) : [x, y];
+    if (d?.kind === "select" && (d.x !== bx || d.y !== by || d.lasso)) {
+      if (d.lasso && d.x === x && d.y === y) return;
+      d.x = d.lasso ? x : bx;
+      d.y = d.lasso ? y : by;
       let preview: string;
       if (d.lasso) {
         d.points.push(x, y);
         // Through pixel centres, like the outline the engine will fill.
         preview = `M${d.points.map((v) => v + 0.5).join(" ")}Z`;
       } else {
-        const [x0, x1] = [Math.min(d.sx, x), Math.max(d.sx, x) + 1];
-        const [y0, y1] = [Math.min(d.sy, y), Math.max(d.sy, y) + 1];
+        const [x0, x1] = [Math.min(d.sx, d.x), Math.max(d.sx, d.x) + 1];
+        const [y0, y1] = [Math.min(d.sy, d.y), Math.max(d.sy, d.y) + 1];
         preview = `M${x0} ${y0}H${x1}V${y1}H${x0}Z`;
       }
       s.set({ selectPreview: preview });
@@ -251,6 +278,8 @@ export function CanvasView({ editor }: { editor: Editor }) {
         let [px, py] = at(ev);
         if (d.shape && e.shiftKey) [px, py] = constrain(d.shape, d.sx, d.sy, px, py);
         editor.doc.strokeMove(px, py);
+        d.lx = px;
+        d.ly = py;
       }
       editor.paint();
     }
@@ -262,6 +291,7 @@ export function CanvasView({ editor }: { editor: Editor }) {
     if (d?.kind === "stroke") {
       editor.doc.strokeEnd();
       editor.changed();
+      if (d.freehand) lastPoint.current = [d.lx, d.ly];
     }
     if (d?.kind === "scale") {
       usePixel.getState().set({ selectPreview: null });
