@@ -63,7 +63,7 @@ fn base64(bytes: &[u8]) -> String {
 /// the docs recommend.
 fn material(item: &Item) -> String {
     let head = item.head.trim();
-    if !head.is_empty() {
+    if !head.is_empty() && crate::is_player_head(&item.material) {
         let hex = head.len() == 64 && head.bytes().all(|b| b.is_ascii_hexdigit());
         let value = if hex {
             base64(format!("{{\"textures\":{{\"SKIN\":{{\"url\":\"http://textures.minecraft.net/texture/{head}\"}}}}}}").as_bytes())

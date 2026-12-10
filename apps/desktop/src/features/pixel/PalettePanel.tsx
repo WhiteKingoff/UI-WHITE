@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
 import { parsePaletteText, toHex } from "./color";
 import { Swatch } from "./ColorPanel";
 import { IconButton, PanelTitle } from "./controls";
@@ -18,6 +19,7 @@ export function PalettePanel({ onChange }: { onChange(palettes: Palette[]): void
   const primary = usePixel((s) => s.primary);
   const project = usePixel((s) => s.projectPalettes);
   const set = usePixel((s) => s.set);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [name, setName] = useState("");
   const [text, setText] = useState("");
@@ -71,10 +73,17 @@ export function PalettePanel({ onChange }: { onChange(palettes: Palette[]): void
             <IconButton title={t("pixel.importPalette")} onClick={() => setImportOpen(true)}>
               <ClipboardPaste />
             </IconButton>
+            {/* Two clicks: a deleted palette cannot be undone. */}
             <IconButton
-              title={t("pixel.deletePalette")}
+              title={confirmDelete ? t("pixel.deleteConfirm") : t("pixel.deletePalette")}
               disabled={current.builtin}
-              onClick={() => update(project.filter((p) => p.id !== current.id), BUILTIN_PALETTES[0].id)}
+              className={cn(confirmDelete && "text-destructive")}
+              onClick={() => {
+                if (!confirmDelete) return setConfirmDelete(true);
+                setConfirmDelete(false);
+                update(project.filter((p) => p.id !== current.id), BUILTIN_PALETTES[0].id);
+              }}
+              onBlur={() => setConfirmDelete(false)}
             >
               <Trash2 />
             </IconButton>

@@ -7,7 +7,8 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { api, errorText, isDesktop } from "@/lib/ipc";
 import { saveVersion } from "@/features/history/HistoryDialog";
-import { MODES, useApp } from "./store";
+import { MODE_PRESETS, MODES, useApp } from "./store";
+import { overlayOpen } from "@/lib/hotkeys";
 
 export interface Command {
   id: string;
@@ -105,7 +106,7 @@ export function useCommands(): Command[] {
         group: "project",
         title: t("presets.title"),
         hotkey: "mod+shift+p",
-        run: () => app().setPresetsOpen(true),
+        run: () => app().openPresets(MODE_PRESETS[app().mode]),
       });
       list.push({
         id: "history.open",
@@ -162,6 +163,8 @@ export function useHotkeys(commands: Command[]) {
         app.setPaletteOpen(!app.paletteOpen);
         return;
       }
+      // Behind an open dialog (export, deploy, history…) the app's shortcuts wait.
+      if (overlayOpen()) return;
       const command = byCombo.get(combo);
       if (command) {
         e.preventDefault();

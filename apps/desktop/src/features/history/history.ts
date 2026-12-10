@@ -8,6 +8,7 @@
  * nothing changed since the newest one, and only the last {@link AUTO_KEEP}
  * of them are kept; the user's own are kept until deleted.
  */
+import { flushAll } from "@/lib/pending";
 import { loadEngine, unzipFiles, zipFiles } from "@/features/pixel/engine";
 import { api } from "@/lib/ipc";
 
@@ -142,7 +143,9 @@ async function snapshotNow(project: string, reason: SnapshotReason, label: strin
 }
 
 /** Takes a snapshot; automatic ones resolve to null when nothing changed. */
-export function takeSnapshot(project: string, reason: SnapshotReason, label = ""): Promise<Snapshot | null> {
+export async function takeSnapshot(project: string, reason: SnapshotReason, label = ""): Promise<Snapshot | null> {
+  // Edits still waiting for their autosave belong in the version.
+  await flushAll();
   return serial(() => snapshotNow(project, reason, label));
 }
 

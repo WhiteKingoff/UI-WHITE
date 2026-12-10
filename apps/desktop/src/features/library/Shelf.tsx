@@ -2,7 +2,7 @@ import { LayoutGrid, Settings2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { useApp } from "@/app/store";
+import { SHELF_MODES, useApp } from "@/app/store";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { IconButton } from "@/features/pixel/controls";
@@ -15,7 +15,8 @@ import { type ShelfAsset, startDrag, useLibrary } from "./store";
  */
 export function LibraryShelf() {
   const { t } = useTranslation();
-  const open = useApp((s) => s.shelfOpen);
+  // Only beside editors that take its drops; elsewhere it would just cover the inspector.
+  const open = useApp((s) => s.shelfOpen && SHELF_MODES.includes(s.mode));
   const setOpen = useApp((s) => s.setShelfOpen);
   const setManager = useApp((s) => s.setLibraryOpen);
   const { packs, loaded, reload } = useLibrary();

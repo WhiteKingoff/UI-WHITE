@@ -1,3 +1,6 @@
+import { useApp } from "@/app/store";
+import { useTypingMerge } from "@/lib/undo";
+import { usePendingSave } from "@/lib/pending";
 import { Box, Copy, FileOutput, Gamepad2, Pencil, Plus, Redo2, Ruler, Smile, Trash2, Trophy, Type, Undo2, User } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -14,6 +17,7 @@ import { drawWorld, type World, WORLDS } from "@/features/menu/world";
 import { EngineError, exportHolograms, type HoloExportResult, loadEngine } from "@/features/pixel/engine";
 import { IconButton, PanelTitle } from "@/features/pixel/controls";
 import { firstToOpen, PresetsButton, PresetsIconButton } from "@/features/presets/PresetButtons";
+import { ignoreEditorKey } from "@/lib/hotkeys";
 import { api, errorText, type ProjectInfo } from "@/lib/ipc";
 import { slugify } from "@/lib/targets";
 import { cn } from "@/lib/utils";
@@ -156,6 +160,10 @@ export function HoloEditor({ project }: { project: ProjectInfo }) {
   const { t } = useTranslation();
   const [ids, setIds] = useState<string[]>([]);
   const [holo, setHolo] = useState<Hologram | null>(null);
+  const openId = holo?.id;
+  useEffect(() => {
+    if (openId) useApp.getState().rememberOpen("hologram", openId);
+  }, [openId]);
   const [page, setPage] = useState(0);
   const [part, setPart] = useState<Part>(null);
   const [history, setHistory] = useState<{ undo: Hologram[]; redo: Hologram[] }>({ undo: [], redo: [] });
@@ -184,6 +192,7 @@ export function HoloEditor({ project }: { project: ProjectInfo }) {
       fail(e);
     }
   }, [project.path, fail]);
+  usePendingSave(flush);
 
   const show = useCallback((next: Hologram | null) => {
     live.current.holo = next;
@@ -197,15 +206,17 @@ export function HoloEditor({ project }: { project: ProjectInfo }) {
     live.current.timer = window.setTimeout(() => void flush(), SAVE_DELAY_MS);
   }, [flush]);
 
+  const typingMerge = useTypingMerge();
   const commit = useCallback(
     (next: Hologram) => {
       const prev = live.current.holo;
       if (!prev || next === prev) return;
-      setHistory((h) => ({ undo: [...h.undo.slice(-HISTORY_LIMIT + 1), prev], redo: [] }));
+      if (typingMerge()) setHistory((h) => ({ ...h, redo: [] }));
+      else setHistory((h) => ({ undo: [...h.undo.slice(-HISTORY_LIMIT + 1), prev], redo: [] }));
       show(next);
       schedule();
     },
-    [show, schedule],
+    [show, schedule, typingMerge],
   );
 
   const travel = useCallback(
@@ -317,9 +328,8 @@ export function HoloEditor({ project }: { project: ProjectInfo }) {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target;
-      if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
       const mod = isMac ? e.metaKey : e.ctrlKey;
+      if (ignoreEditorKey(e, mod)) return;
       if (mod && e.code === "KeyZ") travel(e.shiftKey ? "redo" : "undo");
       else if (mod && e.code === "KeyY") travel("redo");
       else if (mod && e.code === "KeyS") void flush();

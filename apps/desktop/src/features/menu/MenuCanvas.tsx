@@ -33,7 +33,7 @@ function Amount({ amount }: { amount: number }) {
  * by material with its initials.
  */
 function ItemTile({ item }: { item: Item }) {
-  const id = item.head ? "player_head" : shortId(item.material);
+  const id = shortId(item.material);
   const hasIcon = useHasIcon(id);
   if (hasIcon) {
     return (
@@ -208,9 +208,13 @@ export function MenuCanvas({
             }}
             onDragLeave={() => setDragOver((s) => (s === slot ? null : s))}
             onDrop={(e) => {
+              // Only slot-to-slot moves end here; library drops go on to the editor.
+              const raw = e.dataTransfer.getData("application/x-nx-slot");
+              if (raw === "") return;
               e.preventDefault();
+              e.stopPropagation();
               setDragOver(null);
-              const from = Number(e.dataTransfer.getData("application/x-nx-slot"));
+              const from = Number(raw);
               if (Number.isInteger(from)) {
                 onMove(from, slot);
                 onSelect(slot);

@@ -8,6 +8,7 @@ import { IconButton } from "./controls";
 import { type Editor, useEditor } from "./editor";
 import { TICK_MS } from "./engine";
 import { usePixel } from "./store";
+import { NumberField } from "@/components/NumberField";
 
 /** One frame, small. Redrawn whenever the sprite changes. */
 function FrameThumb({ index, revision }: { index: number; revision: number }) {
@@ -81,6 +82,14 @@ export function Timeline() {
   useEffect(() => {
     if (!playing) return;
     let timer = 0;
+    // Drawing while it plays: stop, or the next frame switch would cancel the stroke.
+    const stop = (e: PointerEvent) => {
+      if (e.target instanceof HTMLCanvasElement) {
+        window.clearTimeout(timer);
+        setPlaying(false);
+      }
+    };
+    window.addEventListener("pointerdown", stop, true);
     const step = () => {
       const state = editor.doc.state();
       if (state.frames.length < 2) {
@@ -92,7 +101,10 @@ export function Timeline() {
       timer = window.setTimeout(step, state.frames[next]);
     };
     timer = window.setTimeout(step, editor.doc.state().frames[editor.doc.state().frame]);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("pointerdown", stop, true);
+    };
   }, [editor, playing]);
 
   if (!doc) return null;
@@ -105,9 +117,9 @@ export function Timeline() {
       await editor.save();
       const png = editor.doc.exportStrip();
       const mcmeta = new TextEncoder().encode(editor.doc.animationMcmeta());
-      const saved = await api.exportFile(`${editor.name}.png`, png);
+      // One "save as": the .mcmeta goes next to the PNG, named after it, as the game wants.
+      const saved = await api.exportFile(`${editor.name}.png`, png, [{ suffix: ".mcmeta", bytes: mcmeta }]);
       if (!saved) return;
-      await api.exportFile(`${editor.name}.png.mcmeta`, mcmeta);
       toast.success(t("pixel.frames.exported", { path: saved }));
     } catch (e) {
       toast.error(errorText(e));
@@ -151,16 +163,13 @@ export function Timeline() {
         </div>
         <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
           {t("pixel.frames.duration")}
-          <input
-            type="number"
+          <NumberField
+            bare
             min={10}
             max={60000}
             step={50}
             value={frames[frame]}
-            onChange={(e) => {
-              const ms = e.target.valueAsNumber;
-              if (Number.isFinite(ms)) editor.act((d) => d.setFrameDuration(frame, Math.round(ms)));
-            }}
+            onCommit={(ms) => editor.act((d) => d.setFrameDuration(frame, ms))}
             className="h-6 w-16 rounded border bg-background px-1 font-mono text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
           {t("pixel.frames.ms", { ticks })}

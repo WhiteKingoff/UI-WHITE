@@ -1,3 +1,6 @@
+import { useApp } from "@/app/store";
+import { useTypingMerge } from "@/lib/undo";
+import { usePendingSave } from "@/lib/pending";
 import { Box, CircleDot, FileOutput, Gamepad2, ListChecks, MessageSquare, MousePointerClick, Pencil, Plus, Redo2, SlidersHorizontal, SquareCheck, TextCursorInput, Trash2, Type, Undo2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -11,6 +14,7 @@ import { drawWorld, type World, WORLDS } from "@/features/menu/world";
 import { IconButton, PanelTitle } from "@/features/pixel/controls";
 import { firstToOpen, PresetsButton, PresetsIconButton } from "@/features/presets/PresetButtons";
 import { type DialogExportResult, type DialogPlugin, EngineError, exportDialogs, loadEngine } from "@/features/pixel/engine";
+import { ignoreEditorKey } from "@/lib/hotkeys";
 import { api, errorText, type ProjectInfo } from "@/lib/ipc";
 import { slugify } from "@/lib/targets";
 import { cn } from "@/lib/utils";
@@ -87,6 +91,10 @@ export function DialogEditor({ project }: { project: ProjectInfo }) {
   const [ids, setIds] = useState<string[]>([]);
   const [others, setOthers] = useState<Map<string, Dialog>>(new Map());
   const [dialog, setDialog] = useState<Dialog | null>(null);
+  const openId = dialog?.id;
+  useEffect(() => {
+    if (openId) useApp.getState().rememberOpen("dialog", openId);
+  }, [openId]);
   const [part, setPart] = useState<Part>(null);
   const [history, setHistory] = useState<{ undo: Dialog[]; redo: Dialog[] }>({ undo: [], redo: [] });
   const [saved, setSaved] = useState(true);
@@ -115,6 +123,7 @@ export function DialogEditor({ project }: { project: ProjectInfo }) {
       fail(e);
     }
   }, [project.path, fail]);
+  usePendingSave(flush);
 
   const show = useCallback((next: Dialog | null) => {
     live.current.dialog = next;
@@ -128,15 +137,17 @@ export function DialogEditor({ project }: { project: ProjectInfo }) {
     live.current.timer = window.setTimeout(() => void flush(), SAVE_DELAY_MS);
   }, [flush]);
 
+  const typingMerge = useTypingMerge();
   const commit = useCallback(
     (next: Dialog) => {
       const prev = live.current.dialog;
       if (!prev || next === prev) return;
-      setHistory((h) => ({ undo: [...h.undo.slice(-HISTORY_LIMIT + 1), prev], redo: [] }));
+      if (typingMerge()) setHistory((h) => ({ ...h, redo: [] }));
+      else setHistory((h) => ({ undo: [...h.undo.slice(-HISTORY_LIMIT + 1), prev], redo: [] }));
       show(next);
       schedule();
     },
-    [show, schedule],
+    [show, schedule, typingMerge],
   );
 
   const travel = useCallback(
@@ -256,9 +267,8 @@ export function DialogEditor({ project }: { project: ProjectInfo }) {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target;
-      if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
       const mod = isMac ? e.metaKey : e.ctrlKey;
+      if (ignoreEditorKey(e, mod)) return;
       if (mod && e.code === "KeyZ") travel(e.shiftKey ? "redo" : "undo");
       else if (mod && e.code === "KeyY") travel("redo");
       else if (mod && e.code === "KeyS") void flush();

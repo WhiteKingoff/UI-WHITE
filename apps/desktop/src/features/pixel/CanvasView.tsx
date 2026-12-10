@@ -6,6 +6,7 @@ import { FLAG, SELECT_MODE, TOOL_CODE } from "./engine";
 import { CanvasRenderer } from "./renderer";
 import { HANDLES } from "./SelectionOverlay";
 import { isSelectTool, usePixel } from "./store";
+import { overlayOpen, typingInto } from "@/lib/hotkeys";
 
 type Drag =
   | { kind: "pan"; x: number; y: number }
@@ -73,8 +74,9 @@ export function CanvasView({ editor }: { editor: Editor }) {
 
   // Space = temporary hand tool; Esc cancels the stroke in progress.
   useEffect(() => {
+    // Space on a focused button or in a dialog keeps its usual meaning.
     const typing = (e: KeyboardEvent) =>
-      e.target instanceof HTMLElement && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName));
+      overlayOpen() || typingInto(e.target) || (e.target instanceof HTMLElement && e.target.closest("button, a, [role=switch], [role=checkbox], [role=tab]") !== null);
     const down = (e: KeyboardEvent) => {
       if (e.code === "Space" && !typing(e)) {
         space.current = true;

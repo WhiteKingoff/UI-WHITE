@@ -11,6 +11,7 @@ import { GlyphPalette, insertGlyph, PackField } from "@/features/assets/pack";
 import { IconButton, PanelTitle } from "@/features/pixel/controls";
 import { cn } from "@/lib/utils";
 import { ItemTooltip } from "./mctext";
+import { NumberField } from "@/components/NumberField";
 import {
   ACTION_KINDS,
   type Action,
@@ -359,12 +360,7 @@ export function ItemInspector({
             </div>
           </Field>
           <Field label={t("menu.amount")}>
-            <Input
-              className="font-mono"
-              inputMode="numeric"
-              value={item.amount}
-              onChange={(e) => onChange({ amount: Math.max(1, Math.min(64, Number(e.target.value.replace(/\D/g, "")) || 1)) })}
-            />
+            <NumberField type="text" inputMode="numeric" className="font-mono" min={1} max={64} value={item.amount} onCommit={(amount) => onChange({ amount })} />
           </Field>
         </div>
         {picking && (
@@ -382,7 +378,8 @@ export function ItemInspector({
           ))}
         </datalist>
 
-        {isHead && (
+        {/* Shown while a value is left over too, so it can be cleared. */}
+        {(isHead || item.head !== "") && (
           <Field label={t("menu.head")} hint={t("menu.headHint")}>
             <Input className="font-mono text-xs" spellCheck={false} value={item.head} onChange={(e) => onChange({ head: e.target.value.trim() })} />
           </Field>

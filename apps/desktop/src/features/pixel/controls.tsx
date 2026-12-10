@@ -77,8 +77,11 @@ export function Track({
       }}
       onPointerMove={(e) => e.buttons === 1 && fromPointer(e)}
       onKeyDown={(e) => {
+        // Handled here: the arrows must not also nudge the layer or scroll the panel.
         if (e.key === "ArrowLeft" || e.key === "ArrowDown") onChange(clamp(value - step));
-        if (e.key === "ArrowRight" || e.key === "ArrowUp") onChange(clamp(value + step));
+        else if (e.key === "ArrowRight" || e.key === "ArrowUp") onChange(clamp(value + step));
+        else return;
+        e.preventDefault();
       }}
     >
       <span

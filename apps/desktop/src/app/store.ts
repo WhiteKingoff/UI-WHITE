@@ -9,6 +9,21 @@ export type Locale = "ru" | "en";
 export const MODES = ["textures", "icons", "menus", "flows", "hud", "dialogs", "holograms", "plugins"] as const;
 export type Mode = (typeof MODES)[number];
 
+/** The presets that fit each mode: the header button opens these. */
+export const MODE_PRESETS: Record<Mode, Category> = {
+  textures: "art",
+  icons: "art",
+  menus: "menus",
+  flows: "menus",
+  hud: "huds",
+  dialogs: "dialogs",
+  holograms: "holograms",
+  plugins: "kits",
+};
+
+/** Modes whose canvas takes drops from the library shelf. */
+export const SHELF_MODES: readonly Mode[] = ["textures", "icons", "menus", "flows"];
+
 /** Something a preset just added, for its editor to open first. */
 export interface PresetFocus {
   kind: "texture" | "icon" | "menu" | "hud" | "hologram" | "dialog";
@@ -38,6 +53,8 @@ interface AppState {
   /** The gallery's category when it opens. */
   presetsCategory: Category;
   presetFocus: PresetFocus | null;
+  /** What each editor had open, so coming back to a mode reopens it. */
+  lastOpen: Partial<Record<PresetFocus["kind"], string>>;
   /** The library's assets beside the editors, to drag from. */
   shelfOpen: boolean;
   /** Goes up when something outside the editors (the library) changed project files: editors reload. */
@@ -60,6 +77,7 @@ interface AppState {
   setPresetsOpen(open: boolean): void;
   openPresets(category?: Category): void;
   setPresetFocus(focus: PresetFocus | null): void;
+  rememberOpen(kind: PresetFocus["kind"], name: string): void;
   setShelfOpen(open: boolean): void;
   assetsChanged(): void;
   setHistoryOpen(open: boolean): void;
@@ -82,6 +100,7 @@ export const useApp = create<AppState>()(
       presetsOpen: false,
       presetsCategory: "kits",
       presetFocus: null,
+      lastOpen: {},
       shelfOpen: false,
       assetsRevision: 0,
       historyOpen: false,
@@ -90,7 +109,7 @@ export const useApp = create<AppState>()(
 
       setTheme: (theme) => set({ theme }),
       setLocale: (locale) => set({ locale }),
-      setProject: (project) => set({ project, mode: "textures" }),
+      setProject: (project) => set({ project, mode: "textures", lastOpen: {} }),
       setMode: (mode) => set({ mode }),
       setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
       setNewProjectOpen: (newProjectOpen) => set({ newProjectOpen }),
@@ -99,6 +118,7 @@ export const useApp = create<AppState>()(
       setPresetsOpen: (presetsOpen) => set({ presetsOpen }),
       openPresets: (category) => set((s) => ({ presetsOpen: true, presetsCategory: category ?? s.presetsCategory })),
       setPresetFocus: (presetFocus) => set({ presetFocus }),
+      rememberOpen: (kind, name) => set((s) => (s.lastOpen[kind] === name ? s : { lastOpen: { ...s.lastOpen, [kind]: name } })),
       setShelfOpen: (shelfOpen) => set({ shelfOpen }),
       assetsChanged: () => set((s) => ({ assetsRevision: s.assetsRevision + 1 })),
       setHistoryOpen: (historyOpen) => set({ historyOpen }),

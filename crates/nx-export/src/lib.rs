@@ -47,6 +47,11 @@ pub enum Target {
 }
 
 /// Builds the background glyphs, then the menu plugin's files that reference them.
+/// Whether a material is the player head, the only item a head value applies to.
+pub(crate) fn is_player_head(material: &str) -> bool {
+    material.trim().strip_prefix("minecraft:").unwrap_or(material.trim()) == "player_head"
+}
+
 pub fn export(target: Target, delivery: Delivery, settings: &PackSettings, menus: &[Menu], textures: &[Texture], symbols: &[Symbol]) -> Export {
     let pack = nx_pack::build(delivery, settings, menus, textures, symbols);
     let mut out = match target {

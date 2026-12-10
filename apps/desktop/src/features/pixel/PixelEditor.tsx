@@ -1,3 +1,5 @@
+import { usePendingSave } from "@/lib/pending";
+import { useApp } from "@/app/store";
 import { ImageUp, Minus, Plus, Scan } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -8,6 +10,7 @@ import { symbolCodes } from "@/features/menu/symbols";
 import { titleForTexture } from "@/features/menu/title";
 import { firstToOpen, PresetsButton } from "@/features/presets/PresetButtons";
 import { draggedKind, droppedAsset } from "@/features/library/store";
+import { ignoreEditorKey, overlayOpen, textSelected, typingInto } from "@/lib/hotkeys";
 import { api, errorText, type FileEntry, type ProjectInfo } from "@/lib/ipc";
 import { CanvasView } from "./CanvasView";
 import { IconButton } from "./controls";
@@ -176,6 +179,7 @@ export function PixelEditor({ project, kind }: { project: ProjectInfo; kind: Spr
       setEditor(next);
       usePixel.getState().set({ selection: null, selectPreview: null, selectionBox: null, textAt: null });
       if (!next) usePixel.getState().set({ doc: null, unsaved: false, hover: null });
+      else useApp.getState().rememberOpen(kind === "icons" ? "icon" : "texture", next.name);
       await Promise.all([prev?.dispose(), next?.save()]);
       await refresh();
     },
@@ -409,14 +413,13 @@ export function PixelEditor({ project, kind }: { project: ProjectInfo; kind: Spr
       else toast.info(t("pixel.clip.missed"));
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target;
-      if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+      // Selected text (a command in a dialog, say) is copied as text, as usual.
+      if (ignoreEditorKey(e) || textSelected()) return;
       if (!(isMac ? e.metaKey : e.ctrlKey) || e.altKey) return;
       if ((e.code === "KeyC" || e.code === "KeyX") && copy(e.code === "KeyX")) e.preventDefault();
     };
     const onPaste = (e: ClipboardEvent) => {
-      const target = e.target;
-      if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+      if (overlayOpen() || typingInto(e.target)) return;
       const current = editorRef.current;
       if (!current) return;
       e.preventDefault();
@@ -442,12 +445,13 @@ export function PixelEditor({ project, kind }: { project: ProjectInfo; kind: Spr
     };
   }, [t, fail]);
 
+  usePendingSave(() => editorRef.current?.save());
+
   // Editor hotkeys. `code` keeps them working on any keyboard layout.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target;
-      if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
       const mod = isMac ? e.metaKey : e.ctrlKey;
+      if (ignoreEditorKey(e, mod)) return;
       const current = editorRef.current;
       const s = usePixel.getState();
 

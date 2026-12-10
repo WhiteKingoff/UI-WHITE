@@ -1,3 +1,4 @@
+import { usePendingSave } from "@/lib/pending";
 import { Code2, Download, FileCog, Plus, Redo2, SlidersHorizontal, Trash2, Undo2, Upload } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -12,6 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { MENUS_DIR } from "@/features/menu/model";
 import { type ConfigEntry, configOutline, configSet, EngineError, loadEngine } from "@/features/pixel/engine";
 import { IconButton, PanelTitle } from "@/features/pixel/controls";
+import { ignoreEditorKey } from "@/lib/hotkeys";
 import { api, errorText, type ProjectInfo } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
 import { ConfigForm } from "./ConfigForm";
@@ -185,6 +187,8 @@ export function PluginsEditor({ project }: { project: ProjectInfo }) {
   const [saved, setSaved] = useState(true);
   const [view, setView] = useState<"form" | "yaml">("form");
   const [ready, setReady] = useState(false);
+  // Until the list is read, show nothing rather than a flash of "no configs yet".
+  const [listed, setListed] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [menus, setMenus] = useState<string[]>([]);
@@ -209,6 +213,7 @@ export function PluginsEditor({ project }: { project: ProjectInfo }) {
       fail(e);
     }
   }, [project.path, fail]);
+  usePendingSave(flush);
 
   const show = useCallback((next: string | null) => {
     live.current.text = next;
@@ -292,6 +297,8 @@ export function PluginsEditor({ project }: { project: ProjectInfo }) {
         if (list.length > 0) await open(list[0]);
       } catch (e) {
         if (!cancelled) fail(e);
+      } finally {
+        if (!cancelled) setListed(true);
       }
     })();
     return () => {
@@ -391,9 +398,8 @@ export function PluginsEditor({ project }: { project: ProjectInfo }) {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target;
-      if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
       const mod = isMac ? e.metaKey : e.ctrlKey;
+      if (ignoreEditorKey(e, mod)) return;
       if (mod && e.code === "KeyZ") travel(e.shiftKey ? "redo" : "undo");
       else if (mod && e.code === "KeyY") travel("redo");
       else if (mod && e.code === "KeyS") void flush();
@@ -539,6 +545,8 @@ export function PluginsEditor({ project }: { project: ProjectInfo }) {
               />
             )}
           </>
+        ) : !listed || configs.length > 0 ? (
+          <div className="canvas-backdrop flex-1" />
         ) : (
           <div className="canvas-backdrop grid flex-1 place-items-center">
             <div className="max-w-sm rounded-xl border bg-card/90 p-6 text-center shadow-sm backdrop-blur">

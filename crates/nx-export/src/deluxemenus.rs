@@ -43,7 +43,8 @@ pub fn export(menus: &[Menu], titles: &BTreeMap<String, String>, mc_version: &st
 /// `minecraft:diamond_sword` → `DIAMOND_SWORD`; heads use DeluxeMenus' own prefixes.
 fn material(item: &Item) -> String {
     let head = item.head.trim();
-    if !head.is_empty() {
+    // A head value only counts on a player head; it is kept when the material changes.
+    if !head.is_empty() && crate::is_player_head(&item.material) {
         let hex = head.len() == 64 && head.bytes().all(|b| b.is_ascii_hexdigit());
         let prefix = if hex { "texture" } else if head.len() > 40 { "basehead" } else { "head" };
         return format!("{prefix}-{head}");
@@ -58,10 +59,24 @@ fn action(a: &Action) -> String {
         ActionKind::Console => format!("[console] {}", value.trim_start_matches('/')),
         ActionKind::Message => format!("[message] {value}"),
         ActionKind::OpenMenu => format!("[openguimenu] {value}"),
-        ActionKind::Sound => format!("[sound] {}", value.to_ascii_uppercase().replace(['.', ':'], "_")),
+        ActionKind::Sound => format!("[sound] {}", sound(value)),
         ActionKind::Close => "[close]".to_string(),
         ActionKind::Refresh => "[refresh]".to_string(),
     })
+}
+
+/// `minecraft:entity.player.levelup 0.5 1` → `ENTITY_PLAYER_LEVELUP 0.5 1`: vanilla sounds
+/// become Bukkit's sound names; a custom `namespace:key` and the volume/pitch stay as written.
+fn sound(value: &str) -> String {
+    let mut words = value.split_whitespace();
+    let Some(id) = words.next() else { return String::new() };
+    let rest: Vec<&str> = words.collect();
+    let name = match id.strip_prefix("minecraft:") {
+        Some(key) => key.to_ascii_uppercase().replace('.', "_"),
+        None if id.contains(':') => id.to_string(),
+        None => id.to_ascii_uppercase().replace('.', "_"),
+    };
+    if rest.is_empty() { name } else { format!("{name} {}", rest.join(" ")) }
 }
 
 fn click_key(click: &str) -> &'static str {
@@ -179,7 +194,8 @@ fn menu_file(menu: &Menu, title: &str, component: bool) -> String {
     y.comment(HEADER);
     y.string("menu_title", title);
     if !menu.command.is_empty() {
-        y.list("open_command", [quote(&menu.command)]);
+        // Several commands may be given as `shop,store`, as in the test play.
+        y.list("open_command", menu.command.split(',').map(str::trim).filter(|c| !c.is_empty()).map(quote));
         y.raw("register_command", true);
     }
     y.raw("size", menu.size());
@@ -282,7 +298,7 @@ mod tests {
                     ..Item::default()
                 },
                 Item { id: "border".into(), slots: vec![0, 8], material: "gray_stained_glass_pane".into(), name: " ".into(), ..Item::default() },
-                Item { id: "owner".into(), slots: vec![4], head: "Notch".into(), ..Item::default() },
+                Item { id: "owner".into(), slots: vec![4], material: "minecraft:player_head".into(), head: "Notch".into(), ..Item::default() },
                 Item { id: "unplaced".into(), ..Item::default() },
             ],
             ..Menu::default()
@@ -446,7 +462,7 @@ items:
 
     #[test]
     fn head_kinds() {
-        let head = |h: &str| material(&Item { head: h.into(), ..Item::default() });
+        let head = |h: &str| material(&Item { material: "minecraft:player_head".into(), head: h.into(), ..Item::default() });
         assert_eq!(head(&"a1".repeat(32)), format!("texture-{}", "a1".repeat(32)));
         assert_eq!(head(&"eyJ0ZXh0dXJlcyI6".repeat(4)), format!("basehead-{}", "eyJ0ZXh0dXJlcyI6".repeat(4)));
         assert_eq!(head(" Steve "), "head-Steve");
@@ -498,4 +514,24 @@ items:
         assert_eq!(out.warnings.iter().map(|w| w.code).collect::<Vec<_>>(), ["cooldownViaMeta"]);
     }
 
+}
+
+#[cfg(test)]
+mod fixes {
+    use super::*;
+
+    #[test]
+    fn sounds_keep_their_name_and_numbers() {
+        assert_eq!(sound("minecraft:entity.player.levelup"), "ENTITY_PLAYER_LEVELUP");
+        assert_eq!(sound("ui.button.click 0.5 1.2"), "UI_BUTTON_CLICK 0.5 1.2");
+        assert_eq!(sound("myserver:ding"), "myserver:ding");
+    }
+
+    #[test]
+    fn head_only_on_player_heads() {
+        let mut item = Item { material: "minecraft:diamond".into(), head: "Notch".into(), ..Item::default() };
+        assert_eq!(material(&item), "DIAMOND");
+        item.material = "minecraft:player_head".into();
+        assert_eq!(material(&item), "head-Notch");
+    }
 }

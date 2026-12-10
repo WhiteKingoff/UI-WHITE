@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { useEditor } from "./editor";
 import { usePixel } from "./store";
+import { NumberField } from "@/components/NumberField";
 
 const MAX = 4096;
 type Mode = "canvas" | "slice";
@@ -19,7 +19,6 @@ const chip = (on: boolean) =>
     on ? "border-primary bg-primary/15" : "text-muted-foreground hover:bg-muted hover:text-foreground",
   );
 
-const clampInt = (v: string, lo: number, hi: number) => Math.max(lo, Math.min(hi, Math.round(Number(v) || 0)));
 
 /** The current picture with the 9-slice borders drawn over it. */
 function SlicePreview({ border }: { border: Record<Side, number> }) {
@@ -119,11 +118,11 @@ export function CanvasSizeDialog({ open, onOpenChange }: { open: boolean; onOpen
               <div className="flex gap-2">
                 <div className="grid gap-1.5">
                   <Label htmlFor="cs-w">{t("pixel.resize.width")}</Label>
-                  <Input id="cs-w" type="number" min={1} max={MAX} className="w-24 font-mono" value={width} onChange={(e) => setWidth(clampInt(e.target.value, 1, MAX))} />
+                  <NumberField id="cs-w" min={1} max={MAX} className="w-24 font-mono" value={width} onCommit={setWidth} />
                 </div>
                 <div className="grid gap-1.5">
                   <Label htmlFor="cs-h">{t("pixel.resize.height")}</Label>
-                  <Input id="cs-h" type="number" min={1} max={MAX} className="w-24 font-mono" value={height} onChange={(e) => setHeight(clampInt(e.target.value, 1, MAX))} />
+                  <NumberField id="cs-h" min={1} max={MAX} className="w-24 font-mono" value={height} onCommit={setHeight} />
                 </div>
               </div>
 
@@ -156,14 +155,13 @@ export function CanvasSizeDialog({ open, onOpenChange }: { open: boolean; onOpen
                       {SIDES.map((side) => (
                         <label key={side} className="flex items-center gap-1.5 text-xs text-muted-foreground">
                           <span className="w-12">{t(`pixel.resize.sides.${side}`)}</span>
-                          <Input
-                            type="number"
+                          <NumberField
                             min={0}
                             max={MAX}
                             aria-label={t(`pixel.resize.sides.${side}`)}
                             className="h-7 w-16 font-mono text-xs"
                             value={border[side]}
-                            onChange={(e) => setBorder((b) => ({ ...b, [side]: clampInt(e.target.value, 0, MAX) }))}
+                            onCommit={(v) => setBorder((b) => ({ ...b, [side]: v }))}
                           />
                         </label>
                       ))}

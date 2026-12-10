@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { formatHotkey } from "@/app/commands";
 import { Logo } from "@/app/Logo";
 import { Preferences } from "@/app/Preferences";
-import { MODES, useApp } from "@/app/store";
+import { MODE_PRESETS, MODES, SHELF_MODES, useApp } from "@/app/store";
 import { Button } from "@/components/ui/button";
 import { DeployDialog } from "@/features/deploy/DeployDialog";
 import { AUTO_EVERY_MS, takeSnapshot } from "@/features/history/history";
@@ -80,7 +80,7 @@ export function Workspace({ project }: { project: ProjectInfo }) {
   const shelfOpen = useApp((s) => s.shelfOpen);
   const setShelfOpen = useApp((s) => s.setShelfOpen);
   const setDeployOpen = useApp((s) => s.setDeployOpen);
-  const setPresetsOpen = useApp((s) => s.setPresetsOpen);
+  const openPresets = useApp((s) => s.openPresets);
   // Installing a pack changes files under the editors: they start over when it does.
   const revision = useApp((s) => s.assetsRevision);
   const { manifest } = project;
@@ -93,17 +93,19 @@ export function Workspace({ project }: { project: ProjectInfo }) {
         <span className="max-w-48 truncate text-sm font-semibold">{manifest.name}</span>
         <ModeTabs />
         <div className="flex-1" />
-        <Button
-          variant="ghost"
-          size="sm"
-          aria-pressed={shelfOpen}
-          className={cn("text-muted-foreground", shelfOpen && "bg-muted text-foreground")}
-          onClick={() => setShelfOpen(!shelfOpen)}
-        >
-          <Library data-icon="inline-start" />
-          {t("library.open")}
-        </Button>
-        <Button variant="ghost" size="sm" className="text-muted-foreground" title={`${t("presets.title")} (${formatHotkey("mod+shift+p")})`} onClick={() => setPresetsOpen(true)}>
+        {SHELF_MODES.includes(mode) && (
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-pressed={shelfOpen}
+            className={cn("text-muted-foreground", shelfOpen && "bg-muted text-foreground")}
+            onClick={() => setShelfOpen(!shelfOpen)}
+          >
+            <Library data-icon="inline-start" />
+            {t("library.open")}
+          </Button>
+        )}
+        <Button variant="ghost" size="sm" className="text-muted-foreground" title={`${t("presets.title")} (${formatHotkey("mod+shift+p")})`} onClick={() => openPresets(MODE_PRESETS[mode])}>
           <Sparkles data-icon="inline-start" />
           {t("presets.button")}
         </Button>

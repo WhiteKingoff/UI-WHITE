@@ -9,6 +9,7 @@ import { IconButton, Track } from "./controls";
 import { useEditor } from "./editor";
 import { TURN } from "./engine";
 import { isSelectTool, TEXT_FONTS, usePixel } from "./store";
+import { NumberField } from "@/components/NumberField";
 
 /** A labelled on/off switch. */
 function Switch({ checked, onChange, children }: { checked: boolean; onChange(checked: boolean): void; children: React.ReactNode }) {
@@ -32,15 +33,19 @@ const Label = ({ children }: { children: React.ReactNode }) => <span className="
 const Divider = () => <span className="mx-1 h-5 w-px shrink-0 bg-border" />;
 
 /** A number in a small box with its unit after it. */
-function NumberBox({ label, value, unit, onChange }: { label: string; value: number; unit: string; onChange(value: number): void }) {
+function NumberBox({ label, value, unit, min = 1, max, onChange }: { label: string; value: number; unit: string; min?: number; max: number; onChange(value: number): void }) {
   return (
     <>
-      <input
+      <NumberField
+        bare
+        type="text"
+        inputMode="numeric"
         aria-label={label}
         className="h-7 w-10 shrink-0 rounded-md border bg-card text-center font-mono text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
         value={value}
-        inputMode="numeric"
-        onChange={(e) => onChange(Number(e.target.value.replace(/\D/g, "")) || 0)}
+        min={min}
+        max={max}
+        onCommit={onChange}
       />
       <span className="shrink-0 font-mono text-[11px] text-muted-foreground">{unit}</span>
     </>
@@ -88,7 +93,7 @@ export function OptionsBar({
         <>
           <Label>{t("pixel.size")}</Label>
           <Track label={t("pixel.size")} className="w-12 shrink-0" value={s.size} min={1} max={32} onChange={s.setSize} />
-          <NumberBox label={t("pixel.size")} value={s.size} unit="px" onChange={(v) => s.setSize(v || 1)} />
+          <NumberBox label={t("pixel.size")} value={s.size} unit="px" max={64} onChange={(v) => s.setSize(v)} />
           <div className={pairClass}>
             <IconButton title={t("pixel.brushSquare")} active={!s.round} onClick={() => s.set({ round: false })}>
               <Square className="fill-current" />
@@ -148,7 +153,7 @@ export function OptionsBar({
               </option>
             ))}
           </select>
-          <NumberBox label={t("pixel.size")} value={s.textSize} unit="px" onChange={(v) => s.set({ textSize: Math.max(4, Math.min(128, v || 4)) })} />
+          <NumberBox label={t("pixel.size")} value={s.textSize} unit="px" min={4} max={128} onChange={(v) => s.set({ textSize: v })} />
           <Divider />
         </>
       )}
@@ -159,7 +164,9 @@ export function OptionsBar({
         label={t("pixel.opacity")}
         value={opacity}
         unit="%"
-        onChange={(v) => s.set({ primary: withAlpha(s.primary, Math.round((Math.min(100, v) / 100) * 255)) })}
+        min={0}
+        max={100}
+        onChange={(v) => s.set({ primary: withAlpha(s.primary, Math.round((v / 100) * 255)) })}
       />
       <Divider />
 

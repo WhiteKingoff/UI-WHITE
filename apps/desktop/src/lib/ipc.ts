@@ -79,8 +79,12 @@ export interface Api {
   readFile(project: string, path: string): Promise<Uint8Array>;
   writeFile(project: string, path: string, bytes: Uint8Array): Promise<void>;
   deleteFile(project: string, path: string): Promise<void>;
-  /** "Save as": resolves to where the file went, or null when cancelled. */
-  exportFile(suggestedName: string, bytes: Uint8Array): Promise<string | null>;
+  /**
+   * "Save as": resolves to where the file went, or null when cancelled. Each
+   * companion is written next to it, its suffix added to the chosen name
+   * (`.mcmeta` beside `logo.png` gives `logo.png.mcmeta`).
+   */
+  exportFile(suggestedName: string, bytes: Uint8Array, companions?: { suffix: string; bytes: Uint8Array }[]): Promise<string | null>;
   defaultProjectsDir(): Promise<string>;
   /** Folder of the asset library; pass it as `project` to the file calls. */
   libraryDir(): Promise<string>;
@@ -119,7 +123,8 @@ const desktopApi: Api = {
   },
   writeFile: (project, path, bytes) => invoke("write_file", { project, path, bytes: Array.from(bytes) }),
   deleteFile: (project, path) => invoke("delete_file", { project, path }),
-  exportFile: (suggestedName, bytes) => invoke("export_file", { suggestedName, bytes: Array.from(bytes) }),
+  exportFile: (suggestedName, bytes, companions = []) =>
+    invoke("export_file", { suggestedName, bytes: Array.from(bytes), companions: companions.map((c) => [c.suffix, Array.from(c.bytes)]) }),
   async pickFolder(title, defaultPath) {
     const { open } = await import("@tauri-apps/plugin-dialog");
     const picked = await open({ directory: true, multiple: false, title, defaultPath });
@@ -282,13 +287,15 @@ function createBrowserApi(): Api {
     async deleteFile(project, path) {
       files.delete(key(project, path));
     },
-    async exportFile(suggestedName, bytes) {
-      const url = URL.createObjectURL(new Blob([bytes.slice()]));
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = suggestedName;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    async exportFile(suggestedName, bytes, companions = []) {
+      for (const [name, data] of [[suggestedName, bytes] as const, ...companions.map((c) => [suggestedName + c.suffix, c.bytes] as const)]) {
+        const url = URL.createObjectURL(new Blob([data.slice()]));
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = name;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
       return suggestedName;
     },
   };

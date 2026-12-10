@@ -1,3 +1,6 @@
+import { useApp } from "@/app/store";
+import { useTypingMerge } from "@/lib/undo";
+import { usePendingSave } from "@/lib/pending";
 import { Compass, FileOutput, Image, MonitorSmartphone, Play, Plus, Redo2, RectangleHorizontal, Trash2, Type, Undo2, UserRound } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -12,6 +15,7 @@ import { drawWorld, type World, WORLDS } from "@/features/menu/world";
 import { IconButton, PanelTitle } from "@/features/pixel/controls";
 import { firstToOpen, PresetsButton, PresetsIconButton } from "@/features/presets/PresetButtons";
 import { EngineError, exportHuds, type HudExportResult, type HudPlugin, HUD_PLUGINS, loadEngine, spriteToPng } from "@/features/pixel/engine";
+import { ignoreEditorKey } from "@/lib/hotkeys";
 import { api, errorText, type ProjectInfo } from "@/lib/ipc";
 import { slugify } from "@/lib/targets";
 import { cn } from "@/lib/utils";
@@ -74,6 +78,10 @@ export function HudEditor({ project }: { project: ProjectInfo }) {
   const { t } = useTranslation();
   const [ids, setIds] = useState<string[]>([]);
   const [hud, setHud] = useState<Hud | null>(null);
+  const openId = hud?.id;
+  useEffect(() => {
+    if (openId) useApp.getState().rememberOpen("hud", openId);
+  }, [openId]);
   const [selected, setSelected] = useState<string | null>(null);
   const [history, setHistory] = useState<{ undo: Hud[]; redo: Hud[] }>({ undo: [], redo: [] });
   const [saved, setSaved] = useState(true);
@@ -109,23 +117,26 @@ export function HudEditor({ project }: { project: ProjectInfo }) {
       fail(e);
     }
   }, [project.path, fail]);
+  usePendingSave(flush);
 
   const show = useCallback((next: Hud | null) => {
     live.current.hud = next;
     setHud(next);
   }, []);
 
+  const typingMerge = useTypingMerge();
   const commit = useCallback(
     (next: Hud) => {
       const prev = live.current.hud;
       if (!prev || next === prev) return;
-      setHistory((h) => ({ undo: [...h.undo.slice(-HISTORY_LIMIT + 1), prev], redo: [] }));
+      if (typingMerge()) setHistory((h) => ({ ...h, redo: [] }));
+      else setHistory((h) => ({ undo: [...h.undo.slice(-HISTORY_LIMIT + 1), prev], redo: [] }));
       show(next);
       setSaved(false);
       window.clearTimeout(live.current.timer);
       live.current.timer = window.setTimeout(() => void flush(), SAVE_DELAY_MS);
     },
-    [show, flush],
+    [show, flush, typingMerge],
   );
 
   const travel = useCallback(
@@ -229,11 +240,15 @@ export function HudEditor({ project }: { project: ProjectInfo }) {
       })();
     }
   }, [hud, project.path]);
-  useEffect(() => () => {
-    for (const img of images.values()) URL.revokeObjectURL(img.url);
-    // Only on unmount.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  // The latest pictures, so leaving the editor frees them all (not the empty first set).
+  const imagesRef = useRef(images);
+  imagesRef.current = images;
+  useEffect(
+    () => () => {
+      for (const img of imagesRef.current.values()) URL.revokeObjectURL(img.url);
+    },
+    [],
+  );
 
   const create = async (id: string) => {
     try {
@@ -303,15 +318,17 @@ export function HudEditor({ project }: { project: ProjectInfo }) {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target;
-      if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
       const mod = isMac ? e.metaKey : e.ctrlKey;
+      if (ignoreEditorKey(e, mod)) return;
       const current = live.current.hud;
       if (!current) return;
       if (mod && e.code === "KeyZ") travel(e.shiftKey ? "redo" : "undo");
       else if (mod && e.code === "KeyY") travel("redo");
       else if (mod && e.code === "KeyS") void flush();
-      else if (!mod && (e.code === "Delete" || e.code === "Backspace") && selected) commit({ ...current, elements: current.elements.filter((x) => x.id !== selected) });
+      else if (!mod && (e.code === "Delete" || e.code === "Backspace") && selected && current.elements.some((x) => x.id === selected)) {
+        commit({ ...current, elements: current.elements.filter((x) => x.id !== selected) });
+        setSelected(null);
+      }
       else if (!mod && e.code === "Escape") setSelected(null);
       else return;
       e.preventDefault();

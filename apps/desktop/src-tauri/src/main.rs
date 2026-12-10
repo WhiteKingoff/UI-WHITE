@@ -120,7 +120,7 @@ fn delete_file(project: String, path: String) -> CmdResult<()> {
 /// side, so the UI can never write to a path the user did not pick.
 /// Returns the saved path, or None when the dialog was cancelled.
 #[tauri::command]
-async fn export_file(app: AppHandle, suggested_name: String, bytes: Vec<u8>) -> CmdResult<Option<String>> {
+async fn export_file(app: AppHandle, suggested_name: String, bytes: Vec<u8>, companions: Option<Vec<(String, Vec<u8>)>>) -> CmdResult<Option<String>> {
     let mut dialog = app.dialog().file().set_file_name(&suggested_name);
     if let Some(ext) = Path::new(&suggested_name).extension().and_then(|e| e.to_str()) {
         dialog = dialog.add_filter(ext.to_uppercase(), &[ext]);
@@ -130,6 +130,15 @@ async fn export_file(app: AppHandle, suggested_name: String, bytes: Vec<u8>) -> 
     };
     let path = picked.into_path().map_err(err)?;
     std::fs::write(&path, bytes).map_err(err)?;
+    // Companions go beside the chosen file, named after it (`logo.png` → `logo.png.mcmeta`).
+    for (suffix, data) in companions.unwrap_or_default() {
+        if suffix.contains(['/', '\\']) {
+            continue;
+        }
+        let mut name = path.clone().into_os_string();
+        name.push(&suffix);
+        std::fs::write(PathBuf::from(name), data).map_err(err)?;
+    }
     Ok(Some(path.to_string_lossy().into_owned()))
 }
 

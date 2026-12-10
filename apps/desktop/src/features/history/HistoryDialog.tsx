@@ -92,7 +92,8 @@ export function HistoryDialog({ project }: { project: ProjectInfo }) {
   const download = (s: Snapshot) =>
     run(async () => {
       const name = `${project.manifest.namespace}-${s.file}`;
-      await api.exportFile(name, await snapshotZip(project.path, s));
+      const path = await api.exportFile(name, await snapshotZip(project.path, s));
+      if (path) toast.success(t("pixel.exported", { path }));
     });
 
   return (

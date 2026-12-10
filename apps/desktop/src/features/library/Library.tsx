@@ -77,11 +77,14 @@ function freeFile(base: string, taken: string[]) {
 
 function PackCard({
   pack,
+  installing,
   onInstall,
   onExport,
   onRemove,
 }: {
   pack: LibraryPack;
+  /** Some pack is being installed: one at a time, so a double click does not install twice. */
+  installing: boolean;
   onInstall(): void;
   onExport(): void;
   onRemove(): void;
@@ -123,8 +126,8 @@ function PackCard({
           </div>
         )}
         <div className="mt-auto flex items-center gap-1 pt-1.5">
-          <Button size="sm" className="flex-1" onClick={onInstall}>
-            <Download data-icon="inline-start" />
+          <Button size="sm" className="flex-1" disabled={installing} onClick={onInstall}>
+            <Download data-icon="inline-start" className={cn(installing && "animate-pulse")} />
             {t("library.install")}
           </Button>
           <IconButton title={t("library.exportPack")} onClick={onExport}>
@@ -398,8 +401,10 @@ export function LibraryDialog({ project }: { project: ProjectInfo }) {
     await api.writeFile(dir, `${PACKS_DIR}/${freeFile(slugify(base, "pack"), taken)}`, bytes);
   };
 
+  const [installing, setInstalling] = useState<string | null>(null);
   const install = async (pack: LibraryPack) => {
-    if (!dir) return;
+    if (!dir || installing) return;
+    setInstalling(pack.file);
     try {
       await loadEngine();
       const bytes = await api.readFile(dir, `${PACKS_DIR}/${pack.file}`);
@@ -416,6 +421,8 @@ export function LibraryDialog({ project }: { project: ProjectInfo }) {
       });
     } catch (e) {
       fail(e);
+    } finally {
+      setInstalling(null);
     }
   };
 
@@ -499,11 +506,13 @@ export function LibraryDialog({ project }: { project: ProjectInfo }) {
                   <PackCard
                     key={pack.file}
                     pack={pack}
+                    installing={installing !== null}
                     onInstall={() => void install(pack)}
                     onExport={() =>
                       void (async () => {
                         if (!dir) return;
-                        await api.exportFile(pack.file, await api.readFile(dir, `${PACKS_DIR}/${pack.file}`));
+                        const path = await api.exportFile(pack.file, await api.readFile(dir, `${PACKS_DIR}/${pack.file}`));
+                        if (path) toast.success(t("pixel.exported", { path }));
                       })().catch(fail)
                     }
                     onRemove={() =>

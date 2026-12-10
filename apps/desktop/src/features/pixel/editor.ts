@@ -94,6 +94,8 @@ export class Editor {
 
   /** Runs an engine action, reporting engine errors to the user. */
   act(action: (doc: PixelDoc) => void): boolean {
+    // A closed sprite's handle may already belong to another document.
+    if (this.closing || this.disposed) return false;
     try {
       action(this.doc);
     } catch (e) {

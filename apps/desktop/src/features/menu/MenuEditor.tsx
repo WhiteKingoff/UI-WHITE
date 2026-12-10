@@ -1,3 +1,5 @@
+import { useTypingMerge } from "@/lib/undo";
+import { usePendingSave } from "@/lib/pending";
 import { FileInput, FileOutput, Gamepad2, LayoutGrid, Plus, Redo2, Trash2, Undo2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -12,6 +14,7 @@ import { IconButton, PanelTitle } from "@/features/pixel/controls";
 import { firstToOpen, PresetsButton, PresetsIconButton } from "@/features/presets/PresetButtons";
 import { DELIVERIES, type Delivery, EngineError, EXPORT_TARGET, type ExportResult, exportMenus, type ImportResult, importDeluxeMenus, loadEngine, MENU_PLUGINS, type MenuPlugin, spriteToPng } from "@/features/pixel/engine";
 import { draggedKind, droppedAsset, installAsset } from "@/features/library/store";
+import { ignoreEditorKey } from "@/lib/hotkeys";
 import { api, errorText, type ProjectInfo } from "@/lib/ipc";
 import { slugify } from "@/lib/targets";
 import { cn } from "@/lib/utils";
@@ -143,6 +146,10 @@ export function MenuEditor({ project, view = "design" }: { project: ProjectInfo;
   const [ids, setIds] = useState<string[]>([]);
   const [textures, setTextures] = useState<string[]>([]);
   const [menu, setMenu] = useState<Menu | null>(null);
+  const openId = menu?.id;
+  useEffect(() => {
+    if (openId) useApp.getState().rememberOpen("menu", openId);
+  }, [openId]);
   const [selected, setSelected] = useState<number | null>(null);
   /** Which state of the selected slot is being edited and shown. */
   const [stateId, setStateId] = useState<string | null>(null);
@@ -170,19 +177,29 @@ export function MenuEditor({ project, view = "design" }: { project: ProjectInfo;
   const live = useRef<{ menu: Menu | null; written: Menu | null; timer: number }>({ menu: null, written: null, timer: 0 });
   const fail = useCallback((e: unknown) => toast.error(e instanceof EngineError ? t(`pixel.errors.${e.key}`) : errorText(e)), [t]);
 
-  const flush = useCallback(async () => {
-    const state = live.current;
-    window.clearTimeout(state.timer);
-    const current = state.menu;
-    if (!current || current === state.written) return;
-    try {
-      await api.writeFile(project.path, menuPath(current.id), serializeMenu(current));
-      state.written = current;
-      if (live.current.menu === current) setSaved(true);
-    } catch (e) {
-      fail(e);
-    }
+  // Saves run one after another, so an older version can never land after a newer one.
+  const saving = useRef<Promise<boolean>>(Promise.resolve(true));
+  /** Writes the open menu if it changed; resolves to false when the write failed. */
+  const flush = useCallback((): Promise<boolean> => {
+    const run = async () => {
+      const state = live.current;
+      window.clearTimeout(state.timer);
+      const current = state.menu;
+      if (!current || current === state.written) return true;
+      try {
+        await api.writeFile(project.path, menuPath(current.id), serializeMenu(current));
+        state.written = current;
+        if (live.current.menu === current) setSaved(true);
+        return true;
+      } catch (e) {
+        fail(e);
+        return false;
+      }
+    };
+    saving.current = saving.current.then(run, run);
+    return saving.current;
   }, [project.path, fail]);
+  usePendingSave(flush);
 
   const show = useCallback((next: Menu | null) => {
     live.current.menu = next;
@@ -195,16 +212,19 @@ export function MenuEditor({ project, view = "design" }: { project: ProjectInfo;
     live.current.timer = window.setTimeout(() => void flush(), SAVE_DELAY_MS);
   }, [flush]);
 
+  // Typing in a field is one undo step, not one per letter.
+  const typingMerge = useTypingMerge();
   /** Applies an edit: undoable, autosaved. */
   const commit = useCallback(
     (next: Menu) => {
       const prev = live.current.menu;
       if (!prev || next === prev) return;
-      setHistory((h) => ({ undo: [...h.undo.slice(-HISTORY_LIMIT + 1), prev], redo: [] }));
+      if (typingMerge()) setHistory((h) => ({ ...h, redo: [] }));
+      else setHistory((h) => ({ undo: [...h.undo.slice(-HISTORY_LIMIT + 1), prev], redo: [] }));
       show(next);
       scheduleSave();
     },
-    [show, scheduleSave],
+    [show, scheduleSave, typingMerge],
   );
 
   const travel = useCallback(
@@ -242,7 +262,8 @@ export function MenuEditor({ project, view = "design" }: { project: ProjectInfo;
     async (id: string) => {
       if (live.current.menu?.id === id) return;
       try {
-        await flush();
+        // A menu that could not be saved stays open rather than losing its edits.
+        if (!(await flush())) return;
         adopt(parseMenu(await api.readFile(project.path, menuPath(id)), id));
       } catch (e) {
         fail(e);
@@ -308,7 +329,7 @@ export function MenuEditor({ project, view = "design" }: { project: ProjectInfo;
 
   const create = async (id: string, title: string, template: Menu | null) => {
     try {
-      await flush();
+      if (!(await flush())) return;
       const created = template ? normalizeMenu({ ...structuredClone(template), title, command: id }, id) : newMenu(id, title);
       await api.writeFile(project.path, menuPath(id), serializeMenu(created));
       adopt(created);
@@ -384,7 +405,8 @@ export function MenuEditor({ project, view = "design" }: { project: ProjectInfo;
     }
   };
 
-  const runExport = async (how: Delivery = delivery, to: MenuPlugin = plugin) => {
+  /** Exports every menu; resolves to false when it failed (the error is shown). */
+  const runExport = async (how: Delivery = delivery, to: MenuPlugin = plugin): Promise<boolean> => {
     try {
       await flush();
       await loadEngine();
@@ -410,8 +432,10 @@ export function MenuEditor({ project, view = "design" }: { project: ProjectInfo;
           await loadSymbols(project),
         ),
       );
+      return true;
     } catch (e) {
       fail(e);
+      return false;
     }
   };
 
@@ -420,16 +444,15 @@ export function MenuEditor({ project, view = "design" }: { project: ProjectInfo;
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target;
-      if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
       const mod = isMac ? e.metaKey : e.ctrlKey;
+      if (ignoreEditorKey(e, mod)) return;
       const current = live.current.menu;
       if (!current || playing) return;
       if (e.code === "F5") setPlaying(true);
       else if (mod && e.code === "KeyZ") travel(e.shiftKey ? "redo" : "undo");
       else if (mod && e.code === "KeyY") travel("redo");
       else if (mod && e.code === "KeyS") void flush();
-      else if (!mod && (e.code === "Delete" || e.code === "Backspace") && selected !== null) commit(clearSlot(current, selected));
+      else if (!mod && (e.code === "Delete" || e.code === "Backspace") && selected !== null && itemsAt(current, selected).length > 0) commit(clearSlot(current, selected));
       else if (!mod && e.code === "Escape") setSelected(null);
       else return;
       e.preventDefault();
@@ -655,13 +678,12 @@ export function MenuEditor({ project, view = "design" }: { project: ProjectInfo;
         result={exported}
         delivery={delivery}
         onDelivery={(next) => {
-          setDelivery(next);
-          void runExport(next);
+          // Switch only once the files for it exist: never show one target's files under another.
+          void runExport(next).then((ok) => ok && setDelivery(next));
         }}
         plugin={plugin}
         onPlugin={(next) => {
-          setPlugin(next);
-          void runExport(delivery, next);
+          void runExport(delivery, next).then((ok) => ok && setPlugin(next));
         }}
         onClose={() => setExported(null)}
       />

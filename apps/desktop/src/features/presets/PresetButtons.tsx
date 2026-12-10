@@ -41,5 +41,7 @@ export function firstToOpen<T>(kind: PresetFocus["kind"], list: T[], nameOf: (it
       return found;
     }
   }
-  return list[0];
+  // Coming back to this mode: what was open before.
+  const last = useApp.getState().lastOpen[kind];
+  return list.find((item) => nameOf(item) === last) ?? list[0];
 }

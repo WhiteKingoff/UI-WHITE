@@ -8,13 +8,13 @@ import { Play, Plus, Timer, Trash2, X } from "lucide-react";
 import { Fragment, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { ItemIcon, useHasIcon } from "@/features/assets/ItemIcon";
 import { shortId } from "@/features/assets/mc";
 import { IconButton } from "@/features/pixel/controls";
 import { cn } from "@/lib/utils";
 import { ConditionList } from "./Inspector";
 import { ACTION_KINDS, type Action, type ActionKind, type Click, type Condition, type Item, type Menu, needsValue, newCondition } from "./model";
+import { NumberField } from "@/components/NumberField";
 
 const TABS = ["left", "right", "middle", "shiftLeft", "shiftRight", "states", "open", "close"] as const;
 type Tab = (typeof TABS)[number];
@@ -164,14 +164,13 @@ function ClickFlow({ item, click, menus, onChange }: { item: Item; click: Click;
                 <div className="flex items-center gap-1.5 text-xs">
                   <Timer className="size-3.5 shrink-0 text-orange-400" />
                   <span className="flex-1">{t("menu.cooldown")}</span>
-                  <Input
-                    type="number"
+                  <NumberField
                     min={1}
                     max={86400}
                     aria-label={t("menu.cooldownSeconds")}
                     className="h-7 w-20 font-mono text-xs"
                     value={gate.cooldown}
-                    onChange={(e) => setGate({ cooldown: Math.max(1, Math.min(86400, Math.round(Number(e.target.value) || 1))) })}
+                    onCommit={(cooldown) => setGate({ cooldown })}
                   />
                   <span className="text-muted-foreground">{t("menu.seconds")}</span>
                   <IconButton title={t("menu.cooldownRemove")} className="size-7" onClick={() => setGate({ cooldown: 0 })}>
@@ -213,7 +212,7 @@ function ClickFlow({ item, click, menus, onChange }: { item: Item; click: Click;
 }
 
 function StateIcon({ item }: { item: Item }) {
-  const id = item.head ? "player_head" : shortId(item.material);
+  const id = shortId(item.material);
   return useHasIcon(id) ? <ItemIcon material={id} size={20} /> : <span className="size-4 rounded-sm bg-muted-foreground/40" />;
 }
 
