@@ -1155,6 +1155,15 @@ pub extern "C" fn nx_frame_thumbnail(id: i32, index: u32, max: u32) -> i32 {
     })
 }
 
+/// Which cels hold pixels, one byte each, layer by layer from the bottom, in the result buffer.
+#[no_mangle]
+pub extern "C" fn nx_cel_map(id: i32) -> i32 {
+    with_doc(id, ERR_BAD_HANDLE, |doc, st| {
+        *st.result = doc.cel_map();
+        0
+    })
+}
+
 /// Frame `index` flattened, in the result buffer (canvas-sized RGBA).
 #[no_mangle]
 pub extern "C" fn nx_frame_render(id: i32, index: u32) -> i32 {

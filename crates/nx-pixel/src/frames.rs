@@ -167,6 +167,25 @@ impl Document {
         (f < self.frame_count()).then(|| (0..(self.width * self.height) as usize).flat_map(|i| self.composite_at(f, i)).collect())
     }
 
+    /// Layer `l`'s pixels in frame `f` (a cel); `None` when either does not exist.
+    fn cel(&self, l: usize, f: usize) -> Option<&[u8]> {
+        let layer = self.layers.get(l)?;
+        if f >= self.frame_count() {
+            return None;
+        }
+        Some(if f == self.frame { &layer.pixels } else { &layer.cels[f] })
+    }
+
+    /// Which cels have anything drawn: one byte (0 or 1) per cel, layer by layer
+    /// from the bottom, frames in order within a layer.
+    pub fn cel_map(&self) -> Vec<u8> {
+        let frames = self.frame_count();
+        (0..self.layers.len())
+            .flat_map(|l| (0..frames).map(move |f| (l, f)))
+            .map(|(l, f)| u8::from(self.cel(l, f).is_some_and(|px| px.iter().skip(3).step_by(4).any(|&a| a != 0))))
+            .collect()
+    }
+
     /// A small copy of frame `f` for the timeline; see [`Document::layer_thumbnail`].
     pub fn frame_thumbnail(&self, f: usize, max: u32) -> Option<(u32, u32, Vec<u8>)> {
         Some(self.thumbnail(&self.render_frame(f)?, max))
@@ -315,5 +334,23 @@ mod tests {
             doc.animation_mcmeta(),
             "{\n  \"animation\": {\n    \"frames\": [\n      { \"index\": 0, \"time\": 2 },\n      { \"index\": 1, \"time\": 10 }\n    ]\n  }\n}\n"
         );
+    }
+}
+
+#[cfg(test)]
+mod cel_tests {
+    use crate::Document;
+
+    #[test]
+    fn cel_map_tells_drawn_cels() {
+        let mut doc = Document::new(4, 4).unwrap();
+        doc.add_layer().unwrap();
+        doc.add_frame(false).unwrap();
+        // Draw on the top layer in frame 1 only.
+        let top = doc.layers.len() - 1;
+        doc.layers[top].pixels[3] = 255;
+        assert_eq!(doc.cel_map(), vec![0, 0, 0, 1]);
+        doc.set_frame(0).unwrap();
+        assert_eq!(doc.cel_map(), vec![0, 0, 0, 1]);
     }
 }

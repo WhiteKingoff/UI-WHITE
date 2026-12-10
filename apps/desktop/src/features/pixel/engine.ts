@@ -49,6 +49,7 @@ interface Wasm {
   nx_frame_set(id: number, index: number): number;
   nx_frame_duration(id: number, index: number, ms: number): number;
   nx_frame_thumbnail(id: number, index: number, max: number): number;
+  nx_cel_map(id: number): number;
   nx_frame_render(id: number, index: number): number;
   nx_frame_strip(id: number): number;
   nx_frame_mcmeta(id: number): number;
@@ -327,6 +328,14 @@ export class PixelDoc {
     if (w().nx_frame_thumbnail(this.id, index, max) !== 0) return null;
     const bytes = takeResult();
     return { width: bytes[0], height: bytes[1], rgba: bytes.subarray(2) };
+  }
+  /** Whether each cel holds pixels: `map[layer][frame]`, layers from the bottom. */
+  celMap(): boolean[][] {
+    check(w().nx_cel_map(this.id));
+    const bytes = takeResult();
+    const frames = this.state().frames.length;
+    const layers = frames === 0 ? 0 : bytes.length / frames;
+    return Array.from({ length: layers }, (_, l) => Array.from(bytes.subarray(l * frames, (l + 1) * frames), (b) => b !== 0));
   }
   /** One frame flattened, canvas-sized RGBA. */
   renderFrame(index: number): Uint8Array {

@@ -25,7 +25,6 @@ import { ColorPanel } from "./ColorPanel";
 import { Editor, EditorContext } from "./editor";
 import { type Clip, EngineError, loadEngine, PixelDoc, TOOL_CODE, TURN } from "./engine";
 import { KeysDialog } from "./KeysDialog";
-import { LayersPanel } from "./LayersPanel";
 import { OptionsBar } from "./OptionsBar";
 import { OnionSkin, Timeline } from "./Timeline";
 import { PalettePanel } from "./PalettePanel";
@@ -628,7 +627,7 @@ export function PixelEditor({ project, kind }: { project: ProjectInfo; kind: Spr
                   </button>
                 )}
               </div>
-              <Timeline />
+              <Timeline onImportLayer={() => pickPng("layer")} />
             </>
           ) : (
             <div className="canvas-backdrop grid flex-1 place-items-center">
@@ -659,7 +658,6 @@ export function PixelEditor({ project, kind }: { project: ProjectInfo; kind: Spr
         <aside className="flex min-h-0 flex-col overflow-y-auto border-l">
           <ColorPanel />
           <PalettePanel onChange={savePalettes} />
-          {editor && <LayersPanel onImportLayer={() => pickPng("layer")} />}
         </aside>
         )}
         <KeysDialog />
