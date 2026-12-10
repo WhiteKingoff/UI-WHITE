@@ -372,7 +372,7 @@ export function HoloEditor({ project }: { project: ProjectInfo }) {
 
   return (
     <div className="grid h-full min-h-0 grid-cols-[14rem_minmax(0,1fr)_19rem]">
-      <aside className="flex min-h-0 flex-col border-r">
+      <aside data-tour="list" className="flex min-h-0 flex-col border-r">
         <PanelTitle
           actions={
             <>
@@ -469,7 +469,7 @@ export function HoloEditor({ project }: { project: ProjectInfo }) {
                 <Redo2 />
               </IconButton>
               <div className="mx-1 h-5 w-px bg-border" />
-              <div className="flex rounded-md border p-0.5">
+              <div data-tour="play" className="flex rounded-md border p-0.5">
                 <button type="button" aria-pressed={!play} onClick={() => setPlay(false)} className={cn("flex h-6 items-center gap-1 rounded px-2 text-xs", !play ? "bg-primary/15" : "text-muted-foreground hover:bg-muted")}>
                   <Pencil className="size-3.5" />
                   {t("dialog.edit")}
@@ -502,12 +502,12 @@ export function HoloEditor({ project }: { project: ProjectInfo }) {
                 {holo.id} · {saved ? t("pixel.saved") : t("pixel.unsaved")}
               </span>
               <div className="flex-1" />
-              <Button size="sm" onClick={() => void runExport()}>
+              <Button data-tour="export" size="sm" onClick={() => void runExport()}>
                 <FileOutput data-icon="inline-start" />
                 {t("menu.export")}
               </Button>
             </div>
-            <div className="flex h-9 shrink-0 items-center gap-1 border-b px-2">
+            <div data-tour="pages" className="flex h-9 shrink-0 items-center gap-1 border-b px-2">
               <span className="mr-1 text-xs text-muted-foreground">{t("holo.pages")}</span>
               {holo.pages.map((_, i) => (
                 <button
@@ -531,7 +531,7 @@ export function HoloEditor({ project }: { project: ProjectInfo }) {
                 <Trash2 />
               </IconButton>
             </div>
-            <div className="canvas-backdrop flex min-h-0 flex-1 flex-col">
+            <div data-tour="stage" className="canvas-backdrop flex min-h-0 flex-1 flex-col">
               <HoloPreview hologram={holo} page={page} world={worldUrl} play={play} selected={part} onSelect={setPart} onPage={setPage} />
             </div>
           </>
@@ -554,7 +554,7 @@ export function HoloEditor({ project }: { project: ProjectInfo }) {
         )}
       </main>
 
-      <aside className="min-h-0 overflow-y-auto border-l">{holo && <HoloInspector hologram={holo} page={page} part={part} onChange={commit} onSelect={setPart} />}</aside>
+      <aside data-tour="inspector" className="min-h-0 overflow-y-auto border-l">{holo && <HoloInspector hologram={holo} page={page} part={part} onChange={commit} onSelect={setPart} />}</aside>
 
       <NewHoloDialog open={newOpen} taken={ids} onOpenChange={setNewOpen} onCreate={(h) => void create(h)} />
       <FilesExportDialog

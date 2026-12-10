@@ -356,7 +356,7 @@ export function HudEditor({ project }: { project: ProjectInfo }) {
 
   return (
     <div className="grid h-full min-h-0 grid-cols-[13rem_minmax(0,1fr)_19rem]">
-      <aside className="flex min-h-0 flex-col border-r">
+      <aside data-tour="list" className="flex min-h-0 flex-col border-r">
         <PanelTitle
           actions={
             <>
@@ -432,15 +432,17 @@ export function HudEditor({ project }: { project: ProjectInfo }) {
                 <Redo2 />
               </IconButton>
               <div className="mx-1 h-5 w-px bg-border" />
-              {HUD_KINDS.map((kind) => {
-                const Icon = KIND_ICONS[kind];
-                return (
-                  <Button key={kind} size="sm" variant="ghost" className="h-8" onClick={() => add(kind)}>
-                    <Icon data-icon="inline-start" />
-                    {t(`hud.kinds.${kind}`)}
-                  </Button>
-                );
-              })}
+              <div data-tour="add" className="flex items-center">
+                {HUD_KINDS.map((kind) => {
+                  const Icon = KIND_ICONS[kind];
+                  return (
+                    <Button key={kind} size="sm" variant="ghost" className="h-8" onClick={() => add(kind)}>
+                      <Icon data-icon="inline-start" />
+                      {t(`hud.kinds.${kind}`)}
+                    </Button>
+                  );
+                })}
+              </div>
               <span className="ml-2 truncate font-mono text-xs text-muted-foreground">
                 {hud.id} · {hud.popup ? `${t("hud.popup.badge")} · ` : ""}
                 {saved ? t("pixel.saved") : t("pixel.unsaved")}
@@ -458,7 +460,7 @@ export function HudEditor({ project }: { project: ProjectInfo }) {
                 </Button>
               )}
               <div className="flex-1" />
-              <Button size="sm" onClick={() => void runExport()}>
+              <Button data-tour="export" size="sm" onClick={() => void runExport()}>
                 <FileOutput data-icon="inline-start" />
                 {t("menu.export")}
               </Button>
@@ -505,7 +507,7 @@ export function HudEditor({ project }: { project: ProjectInfo }) {
                 <span className="w-8 font-mono">{Math.round(shown * 100)}%</span>
               </label>
             </div>
-            <div className="canvas-backdrop flex min-h-0 flex-1">
+            <div data-tour="stage" className="canvas-backdrop flex min-h-0 flex-1">
               <HudCanvas
                 hud={hud}
                 sprites={images}
@@ -541,7 +543,7 @@ export function HudEditor({ project }: { project: ProjectInfo }) {
         )}
       </main>
 
-      <aside className="min-h-0 overflow-y-auto border-l">
+      <aside data-tour="inspector" className="min-h-0 overflow-y-auto border-l">
         {hud &&
           (element ? (
             <HudInspector

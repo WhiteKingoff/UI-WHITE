@@ -441,7 +441,7 @@ export function PluginsEditor({ project }: { project: ProjectInfo }) {
         void f.arrayBuffer().then((b) => addFrom({ text: decode(new Uint8Array(b)), source: f.name }));
       }}
     >
-      <aside className="flex min-h-0 flex-col border-r">
+      <aside data-tour="list" className="flex min-h-0 flex-col border-r">
         <PanelTitle
           actions={
             <IconButton title={t("plugins.add")} onClick={() => addFrom(null)}>
@@ -508,7 +508,7 @@ export function PluginsEditor({ project }: { project: ProjectInfo }) {
                 <Redo2 />
               </IconButton>
               <div className="mx-1 h-5 w-px bg-border" />
-              <div className="flex rounded-md border p-0.5">
+              <div data-tour="play" className="flex rounded-md border p-0.5">
                 <button type="button" aria-pressed={view === "form"} onClick={() => setView("form")} className={cn("flex h-6 items-center gap-1 rounded px-2 text-xs", view === "form" ? "bg-primary/15" : "text-muted-foreground hover:bg-muted")}>
                   <SlidersHorizontal className="size-3.5" />
                   {t("plugins.form")}
@@ -522,13 +522,13 @@ export function PluginsEditor({ project }: { project: ProjectInfo }) {
                 {configPath(current)} · {saved ? t("pixel.saved") : t("pixel.unsaved")}
               </span>
               <div className="flex-1" />
-              <Button size="sm" variant="outline" onClick={() => void download()}>
+              <Button data-tour="export" size="sm" variant="outline" onClick={() => void download()}>
                 <Download data-icon="inline-start" />
                 {t("plugins.download")}
               </Button>
             </div>
             {view === "form" ? (
-              <div className="min-h-0 flex-1 overflow-y-auto">
+              <div data-tour="stage" className="min-h-0 flex-1 overflow-y-auto">
                 {entries.length === 0 && !schema ? (
                   <p className="p-6 text-center text-sm text-muted-foreground">{t("plugins.emptyFile")}</p>
                 ) : (

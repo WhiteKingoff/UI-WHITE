@@ -84,10 +84,12 @@ interface AppState {
   /** Opens the new-project dialog, optionally with a quick start to apply afterwards. */
   startNewProject(intent?: StartIntent | null): void;
   setRestoring(restoring: boolean): void;
-  /** The first-run walk around the workspace has been seen (or skipped). Remembered. */
-  tourDone: boolean;
-  tourOpen: boolean;
-  setTourOpen(open: boolean): void;
+  /** Tours already seen or skipped (`workspace`, `menus`…). Remembered. */
+  seenTours: string[];
+  /** The tour on screen, if any. */
+  tourOpen: string | null;
+  startTour(tour: string): void;
+  /** Closes the tour on screen and remembers it as seen. */
   finishTour(): void;
 }
 
@@ -111,8 +113,8 @@ export const useApp = create<AppState>()(
       historyOpen: false,
       startIntent: null,
       restoring: false,
-      tourDone: false,
-      tourOpen: false,
+      seenTours: [],
+      tourOpen: null,
 
       setTheme: (theme) => set({ theme }),
       setLocale: (locale) => set({ locale }),
@@ -131,12 +133,26 @@ export const useApp = create<AppState>()(
       setHistoryOpen: (historyOpen) => set({ historyOpen }),
       startNewProject: (intent) => set({ newProjectOpen: true, startIntent: intent ?? null }),
       setRestoring: (restoring) => set({ restoring }),
-      setTourOpen: (tourOpen) => set({ tourOpen }),
-      finishTour: () => set({ tourOpen: false, tourDone: true }),
+      startTour: (tourOpen) => set({ tourOpen }),
+      finishTour: () =>
+        set((s) => {
+          if (s.tourOpen === null) return s;
+          // The workspace tour already walks through the texture editor.
+          const done = s.tourOpen === "workspace" ? ["workspace", "pixel"] : [s.tourOpen];
+          return { tourOpen: null, seenTours: [...new Set([...s.seenTours, ...done])] };
+        }),
     }),
     {
       name: "ui-white.prefs",
-      partialize: ({ theme, locale, tourDone }) => ({ theme, locale, tourDone }),
+      version: 1,
+      partialize: ({ theme, locale, seenTours }) => ({ theme, locale, seenTours }),
+      // Version 0 kept one flag for the workspace tour.
+      migrate: (old, version) => {
+        type Prefs = Pick<AppState, "theme" | "locale" | "seenTours">;
+        const prefs = (old ?? {}) as Prefs & { tourDone?: boolean };
+        if (version < 1) return { ...prefs, seenTours: prefs.tourDone ? ["workspace", "pixel"] : [] } as Prefs;
+        return prefs as Prefs;
+      },
     },
   ),
 );

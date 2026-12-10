@@ -21,7 +21,7 @@ import { MenuEditor } from "@/features/menu/MenuEditor";
 import { PixelEditor } from "@/features/pixel/PixelEditor";
 import type { ProjectInfo } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
-import { Tour, useFirstRunTour } from "@/app/Tour";
+import { Tour, useAutoTour } from "@/app/Tour";
 
 const MODE_ICONS: Record<Mode, typeof Library> = {
   textures: ImageIcon,
@@ -102,7 +102,7 @@ export function Workspace({ project }: { project: ProjectInfo }) {
   const openPresets = useApp((s) => s.openPresets);
   // Installing a pack changes files under the editors: they start over when it does.
   const revision = useApp((s) => s.assetsRevision);
-  useFirstRunTour();
+  useAutoTour(mode);
   const { manifest } = project;
   const codepoint = `U+${manifest.codepointStart.toString(16).toUpperCase().padStart(4, "0")}`;
 

@@ -9,6 +9,7 @@ import { api, errorText, isDesktop } from "@/lib/ipc";
 import { saveVersion } from "@/features/history/HistoryDialog";
 import { MODE_PRESETS, MODES, useApp } from "./store";
 import { overlayOpen } from "@/lib/hotkeys";
+import { MODE_TOUR } from "./Tour";
 
 export interface Command {
   id: string;
@@ -112,7 +113,13 @@ export function useCommands(): Command[] {
         id: "tour.start",
         group: "project",
         title: t("tour.command"),
-        run: () => app().setTourOpen(true),
+        run: () => app().startTour("workspace"),
+      });
+      list.push({
+        id: "tour.section",
+        group: "project",
+        title: t("tour.sectionCommand"),
+        run: () => app().startTour(MODE_TOUR[app().mode] ?? "workspace"),
       });
       list.push({
         id: "history.open",

@@ -289,7 +289,7 @@ export function FlowPanel({
   const count = (id: Tab) => (id === "open" ? menu.onOpen.length : id === "close" ? menu.onClose.length : !item ? 0 : id === "states" ? (states.length > 1 ? states.length : 0) : item.actions[id].length);
 
   return (
-    <section className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border bg-card/60">
+    <section data-tour="flow" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border bg-card/60">
       <div role="tablist" className="flex shrink-0 gap-0.5 overflow-x-auto border-b px-2 [scrollbar-width:none]">
         {TABS.map((id) => (
           <button

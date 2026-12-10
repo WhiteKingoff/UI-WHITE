@@ -316,7 +316,7 @@ export function DialogEditor({ project }: { project: ProjectInfo }) {
 
   return (
     <div className="grid h-full min-h-0 grid-cols-[14rem_minmax(0,1fr)_19rem]">
-      <aside className="flex min-h-0 flex-col border-r">
+      <aside data-tour="list" className="flex min-h-0 flex-col border-r">
         <PanelTitle
           actions={
             <>
@@ -421,7 +421,7 @@ export function DialogEditor({ project }: { project: ProjectInfo }) {
                 <Redo2 />
               </IconButton>
               <div className="mx-1 h-5 w-px bg-border" />
-              <div className="flex rounded-md border p-0.5">
+              <div data-tour="play" className="flex rounded-md border p-0.5">
                 <button type="button" aria-pressed={!play} onClick={() => setPlay(false)} className={cn("flex h-6 items-center gap-1 rounded px-2 text-xs", !play ? "bg-primary/15" : "text-muted-foreground hover:bg-muted")}>
                   <Pencil className="size-3.5" />
                   {t("dialog.edit")}
@@ -454,12 +454,12 @@ export function DialogEditor({ project }: { project: ProjectInfo }) {
                 {dialog.id} · {saved ? t("pixel.saved") : t("pixel.unsaved")}
               </span>
               <div className="flex-1" />
-              <Button size="sm" onClick={() => void runExport()}>
+              <Button data-tour="export" size="sm" onClick={() => void runExport()}>
                 <FileOutput data-icon="inline-start" />
                 {t("menu.export")}
               </Button>
             </div>
-            <div className="canvas-backdrop flex min-h-0 flex-1 flex-col">
+            <div data-tour="stage" className="canvas-backdrop flex min-h-0 flex-1 flex-col">
               <DialogPreview
                 dialog={dialog}
                 all={others}
@@ -490,7 +490,7 @@ export function DialogEditor({ project }: { project: ProjectInfo }) {
         )}
       </main>
 
-      <aside className="min-h-0 overflow-y-auto border-l">
+      <aside data-tour="inspector" className="min-h-0 overflow-y-auto border-l">
         {dialog && <DialogInspector dialog={dialog} namespace={project.manifest.namespace} part={part} others={otherIds} onChange={commit} onSelect={setPart} />}
       </aside>
 

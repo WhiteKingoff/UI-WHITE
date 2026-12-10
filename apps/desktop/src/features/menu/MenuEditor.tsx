@@ -469,7 +469,7 @@ export function MenuEditor({ project, view = "design" }: { project: ProjectInfo;
 
   return (
     <div className={cn("grid h-full min-h-0", flow ? "grid-cols-[13rem_minmax(0,1fr)]" : "grid-cols-[13rem_minmax(0,1fr)_19rem]")}>
-      <aside className="flex min-h-0 flex-col border-r">
+      <aside data-tour="list" className="flex min-h-0 flex-col border-r">
         <PanelTitle
           actions={
             <>
@@ -557,17 +557,18 @@ export function MenuEditor({ project, view = "design" }: { project: ProjectInfo;
                 {menu.id} · {menu.rows * 9} · {saved ? t("pixel.saved") : t("pixel.unsaved")}
               </span>
               <div className="flex-1" />
-              <Button size="sm" variant="outline" title={`${t("menu.play.open")} (F5)`} onClick={() => setPlaying(true)}>
+              <Button data-tour="play" size="sm" variant="outline" title={`${t("menu.play.open")} (F5)`} onClick={() => setPlaying(true)}>
                 <Gamepad2 data-icon="inline-start" />
                 {t("menu.play.open")}
               </Button>
-              <Button size="sm" onClick={() => void runExport()}>
+              <Button data-tour="export" size="sm" onClick={() => void runExport()}>
                 <FileOutput data-icon="inline-start" />
                 {t("menu.export")}
               </Button>
             </div>
             <div className={cn("flex min-h-0 flex-1", flow && "gap-3 p-3")}>
             <div
+              data-tour="stage"
               className={cn("canvas-backdrop grid min-h-0 place-items-center overflow-auto", flow ? "shrink-0 rounded-xl border p-4" : "flex-1 p-6")}
               style={flow ? { zoom: 2 / 3 } : undefined}
               onPointerDown={(e) => e.target === e.currentTarget && setSelected(null)}
@@ -631,7 +632,7 @@ export function MenuEditor({ project, view = "design" }: { project: ProjectInfo;
       </main>
 
       {!flow && (
-      <aside className="min-h-0 overflow-y-auto border-l">
+      <aside data-tour="inspector" className="min-h-0 overflow-y-auto border-l">
         {menu &&
           (item ? (
             <ItemInspector

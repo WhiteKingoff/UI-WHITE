@@ -1,6 +1,7 @@
 /** Something is open over the editor (a dialog, a menu, the play preview): its keys are its own. */
 export function overlayOpen(): boolean {
-  return document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]') !== null;
+  // A popup playing its closing animation is already closed (Base UI marks it data-closed).
+  return document.querySelector(':is([role="dialog"], [role="alertdialog"], [role="menu"]):not([data-closed])') !== null;
 }
 
 /** The key goes to a text field, a slider or anything else that uses keys itself. */

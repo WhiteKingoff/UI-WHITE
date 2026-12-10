@@ -9,25 +9,87 @@ import { useApp } from "./store";
  * first time: each step lights up one part of the screen and says what it is
  * for. Parts that are not on screen (another editor, hidden panels) are skipped.
  */
-type Side = "bottom" | "right" | "top" | "left";
+type Side = "bottom" | "right" | "top" | "left" | "center";
 interface Step {
+  /** The step's text: `tour.<id>.title` and `tour.<id>.text`. */
   id: string;
   /** `data-tour` of the part to light up; none for a closing card in the middle. */
   target?: string;
   side?: Side;
 }
 
-const STEPS: Step[] = [
-  { id: "modes", target: "modes", side: "bottom" },
+const PIXEL: Step[] = [
   { id: "tools", target: "tools", side: "right" },
   { id: "sprites", target: "sprites", side: "right" },
   { id: "timeline", target: "timeline", side: "top" },
   { id: "colors", target: "colors", side: "left" },
-  { id: "presets", target: "presets", side: "bottom" },
-  { id: "deploy", target: "deploy", side: "bottom" },
-  { id: "search", target: "search", side: "bottom" },
-  { id: "done" },
 ];
+
+/**
+ * The first-run tour of the whole workspace, then one short tour per section,
+ * shown the first time that section has something to show.
+ */
+export const TOURS: Record<string, Step[]> = {
+  workspace: [
+    { id: "modes", target: "modes", side: "bottom" },
+    ...PIXEL,
+    { id: "presets", target: "presets", side: "bottom" },
+    { id: "deploy", target: "deploy", side: "bottom" },
+    { id: "search", target: "search", side: "bottom" },
+    { id: "done" },
+  ],
+  pixel: PIXEL,
+  menus: [
+    { id: "menuList", target: "list", side: "right" },
+    { id: "menuSlots", target: "stage", side: "center" },
+    { id: "menuInspector", target: "inspector", side: "left" },
+    { id: "menuPlay", target: "play", side: "bottom" },
+    { id: "menuExport", target: "export", side: "bottom" },
+  ],
+  flows: [
+    { id: "flowSlots", target: "stage", side: "right" },
+    { id: "flowPanel", target: "flow", side: "left" },
+    { id: "flowPlay", target: "play", side: "bottom" },
+  ],
+  hud: [
+    { id: "hudAdd", target: "add", side: "bottom" },
+    { id: "hudStage", target: "stage", side: "center" },
+    { id: "hudList", target: "list", side: "right" },
+    { id: "hudInspector", target: "inspector", side: "left" },
+    { id: "hudExport", target: "export", side: "bottom" },
+  ],
+  dialogs: [
+    { id: "dialogParts", target: "list", side: "right" },
+    { id: "dialogStage", target: "stage", side: "center" },
+    { id: "dialogInspector", target: "inspector", side: "left" },
+    { id: "dialogPlay", target: "play", side: "bottom" },
+    { id: "dialogExport", target: "export", side: "bottom" },
+  ],
+  holograms: [
+    { id: "holoLines", target: "list", side: "right" },
+    { id: "holoPages", target: "pages", side: "bottom" },
+    { id: "holoInspector", target: "inspector", side: "left" },
+    { id: "holoPlay", target: "play", side: "bottom" },
+    { id: "holoExport", target: "export", side: "bottom" },
+  ],
+  plugins: [
+    { id: "pluginsList", target: "list", side: "right" },
+    { id: "pluginsForm", target: "play", side: "bottom" },
+    { id: "pluginsExport", target: "export", side: "bottom" },
+  ],
+};
+
+/** Which section tour belongs to an editor mode. */
+export const MODE_TOUR: Record<string, string> = {
+  textures: "pixel",
+  icons: "pixel",
+  menus: "menus",
+  flows: "flows",
+  hud: "hud",
+  dialogs: "dialogs",
+  holograms: "holograms",
+  plugins: "plugins",
+};
 
 const CARD_W = 320;
 const GAP = 12;
@@ -48,6 +110,12 @@ function place(rect: DOMRect | null, side: Side, cardH: number): { left: number;
   if (!rect) return { left: (vw - CARD_W) / 2, top: (vh - cardH) / 2 };
   let left = 0;
   let top = 0;
+  if (side === "center") {
+    return {
+      left: Math.max(8, Math.min(rect.left + rect.width / 2 - CARD_W / 2, vw - CARD_W - 8)),
+      top: Math.max(8, Math.min(rect.top + 24, vh - cardH - 8)),
+    };
+  }
   const fitsBelow = rect.bottom + GAP + cardH < vh;
   const s = side === "bottom" && !fitsBelow ? "top" : side;
   if (s === "bottom") {
@@ -71,7 +139,8 @@ function place(rect: DOMRect | null, side: Side, cardH: number): { left: number;
 
 export function Tour() {
   const { t } = useTranslation();
-  const open = useApp((s) => s.tourOpen);
+  const tour = useApp((s) => s.tourOpen);
+  const open = tour !== null;
   const finish = useApp((s) => s.finishTour);
   const [steps, setSteps] = useState<Step[]>([]);
   const [index, setIndex] = useState(0);
@@ -82,10 +151,10 @@ export function Tour() {
 
   // The steps whose part is on screen now.
   useEffect(() => {
-    if (!open) return;
-    setSteps(STEPS.filter((s) => !s.target || find(s)));
+    if (!tour) return;
+    setSteps((TOURS[tour] ?? []).filter((s) => !s.target || find(s)));
     setIndex(0);
-  }, [open]);
+  }, [tour]);
 
   const step = steps[index];
 
@@ -164,15 +233,17 @@ export function Tour() {
           <h2 id="tour-title" className="text-sm font-semibold">
             {t(`tour.${step.id}.title`)}
           </h2>
-          <span className="font-mono text-[11px] text-muted-foreground">
-            {index + 1} / {steps.length}
-          </span>
+          {steps.length > 1 && (
+            <span className="font-mono text-[11px] text-muted-foreground">
+              {index + 1} / {steps.length}
+            </span>
+          )}
         </div>
         <p id="tour-text" className="text-sm leading-relaxed text-muted-foreground">
           {t(`tour.${step.id}.text`)}
         </p>
         <div className="mt-3 flex items-center gap-2">
-          {!last && (
+          {!last && steps.length > 1 && (
             <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={finish}>
               {t("tour.skip")}
             </Button>
@@ -184,7 +255,7 @@ export function Tour() {
             </Button>
           )}
           <Button ref={next} size="sm" onClick={() => go(index + 1)}>
-            {last ? t("tour.finish") : t("tour.next")}
+            {!last ? t("tour.next") : tour === "workspace" ? t("tour.finish") : t("tour.gotIt")}
           </Button>
         </div>
       </div>
@@ -192,16 +263,26 @@ export function Tour() {
   );
 }
 
-/** Starts the tour once, the first time a project is open and nothing else is on screen. */
-export function useFirstRunTour() {
-  const done = useApp((s) => s.tourDone);
+/**
+ * Starts a tour the first time it can show something: the workspace tour when
+ * a project is first open, then each section's tour the first time that
+ * section has at least two of its parts on screen (so an empty section waits
+ * until its first menu, HUD… exists). Never over a dialog or another tour.
+ */
+export function useAutoTour(mode: string) {
+  const seen = useApp((s) => s.seenTours);
+  const tour = seen.includes("workspace") ? MODE_TOUR[mode] : "workspace";
+  const pending = tour !== undefined && !seen.includes(tour);
   useEffect(() => {
-    if (done) return;
+    if (!pending) return;
+    const steps = TOURS[tour] ?? [];
     const timer = window.setInterval(() => {
-      if (overlayOpen() || useApp.getState().tourOpen) return;
+      if (overlayOpen() || useApp.getState().tourOpen !== null) return;
+      const present = steps.filter((s) => s.target && find(s)).length;
+      if (present < Math.min(2, steps.length)) return;
       window.clearInterval(timer);
-      useApp.getState().setTourOpen(true);
+      useApp.getState().startTour(tour);
     }, 800);
     return () => window.clearInterval(timer);
-  }, [done]);
+  }, [tour, pending]);
 }
