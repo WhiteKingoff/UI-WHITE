@@ -15,6 +15,12 @@ export interface PresetFocus {
   name: string;
 }
 
+/** What a quick-start tile asked for: where to land and which presets to show once the project exists. */
+export interface StartIntent {
+  mode: Mode;
+  category: Category;
+}
+
 interface AppState {
   // Persisted preferences
   theme: Theme;
@@ -36,6 +42,8 @@ interface AppState {
   shelfOpen: boolean;
   /** Goes up when something outside the editors (the library) changed project files: editors reload. */
   assetsRevision: number;
+  /** Set by a quick-start tile on the start screen; used once the new project is created. */
+  startIntent: StartIntent | null;
   /** The version history dialog. */
   historyOpen: boolean;
   /** While a version is being put back: the editors are closed so they cannot save over it. */
@@ -55,6 +63,8 @@ interface AppState {
   setShelfOpen(open: boolean): void;
   assetsChanged(): void;
   setHistoryOpen(open: boolean): void;
+  /** Opens the new-project dialog, optionally with a quick start to apply afterwards. */
+  startNewProject(intent?: StartIntent | null): void;
   setRestoring(restoring: boolean): void;
 }
 
@@ -75,6 +85,7 @@ export const useApp = create<AppState>()(
       shelfOpen: false,
       assetsRevision: 0,
       historyOpen: false,
+      startIntent: null,
       restoring: false,
 
       setTheme: (theme) => set({ theme }),
@@ -91,6 +102,7 @@ export const useApp = create<AppState>()(
       setShelfOpen: (shelfOpen) => set({ shelfOpen }),
       assetsChanged: () => set((s) => ({ assetsRevision: s.assetsRevision + 1 })),
       setHistoryOpen: (historyOpen) => set({ historyOpen }),
+      startNewProject: (intent) => set({ newProjectOpen: true, startIntent: intent ?? null }),
       setRestoring: (restoring) => set({ restoring }),
     }),
     {

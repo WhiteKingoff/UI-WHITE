@@ -69,7 +69,7 @@ export function useCommands(): Command[] {
         group: "project",
         title: t("start.newProject"),
         hotkey: "mod+n",
-        run: () => app().setNewProjectOpen(true),
+        run: () => app().startNewProject(),
       },
       {
         id: "project.open",

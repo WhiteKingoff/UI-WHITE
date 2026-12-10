@@ -40,6 +40,7 @@ export function NewProjectDialog() {
   const open = useApp((s) => s.newProjectOpen);
   const setOpen = useApp((s) => s.setNewProjectOpen);
   const setProject = useApp((s) => s.setProject);
+  const intent = useApp((s) => s.startIntent);
 
   const [name, setName] = useState("");
   // null = follow the name; a string = the user typed their own namespace.
@@ -79,6 +80,13 @@ export function NewProjectDialog() {
       const info = await api.createProject(parentDir, { name, namespace, mcVersion, targets });
       setOpen(false);
       setProject(info);
+      // A quick start lands in its editor with the matching presets open.
+      const app = useApp.getState();
+      if (app.startIntent) {
+        app.setMode(app.startIntent.mode);
+        app.openPresets(app.startIntent.category);
+      }
+      useApp.setState({ startIntent: null });
     } catch (err) {
       toast.error(errorText(err));
       setBusy(false);
@@ -86,13 +94,24 @@ export function NewProjectDialog() {
   };
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) useApp.setState({ startIntent: null });
+      }}
+    >
       <DialogContent className="sm:max-w-lg">
         <form onSubmit={create} className="grid gap-4">
           <DialogHeader>
             <DialogTitle>{t("newProject.title")}</DialogTitle>
             <DialogDescription>{t("newProject.description")}</DialogDescription>
           </DialogHeader>
+          {intent && (
+            <p className="-mt-1 rounded-md bg-primary/10 px-3 py-2 text-xs text-foreground">
+              {t("newProject.thenPresets", { what: t(`start.quick.${intent.category}.title`) })}
+            </p>
+          )}
 
           <div className="grid gap-1.5">
             <Label htmlFor="np-name">{t("newProject.name")}</Label>
@@ -163,7 +182,7 @@ export function NewProjectDialog() {
           </div>
 
           <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
+            <Button type="button" variant="ghost" onClick={() => (setOpen(false), useApp.setState({ startIntent: null }))}>
               {t("newProject.cancel")}
             </Button>
             <Button type="submit" disabled={!canCreate}>

@@ -25,7 +25,9 @@ function Thumb({ art, fallback: Icon }: { art: Art | null; fallback: typeof Boxe
     canvas.getContext("2d")?.putImageData(new ImageData(new Uint8ClampedArray(art.rgba), art.w, art.h), 0, 0);
   }, [art]);
   if (!art) return <Icon className="size-8 text-muted-foreground/60" />;
-  const k = Math.max(1, Math.floor(Math.min(160 / art.w, 72 / art.h)));
+  // Whole steps when the picture is small; scaled down to fit when it is bigger than the box.
+  const fit = Math.min(160 / art.w, 72 / art.h);
+  const k = fit >= 1 ? Math.floor(fit) : fit;
   return <canvas ref={ref} className="[image-rendering:pixelated]" style={{ width: art.w * k, height: art.h * k }} />;
 }
 
@@ -117,7 +119,7 @@ export function PresetsDialog({ project }: { project: ProjectInfo }) {
               const have = contents(draft);
               return (
                 <li key={preset.id} className="flex flex-col overflow-hidden rounded-lg border bg-card">
-                  <div className="canvas-backdrop grid h-24 place-items-center border-b">
+                  <div className="canvas-backdrop grid h-24 place-items-center overflow-hidden border-b">
                     <Thumb art={cover(draft)} fallback={CATEGORY_ICONS[preset.category]} />
                   </div>
                   <div className="flex flex-1 flex-col gap-1.5 p-3">
