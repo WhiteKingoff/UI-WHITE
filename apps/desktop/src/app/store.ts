@@ -36,6 +36,10 @@ interface AppState {
   shelfOpen: boolean;
   /** Goes up when something outside the editors (the library) changed project files: editors reload. */
   assetsRevision: number;
+  /** The version history dialog. */
+  historyOpen: boolean;
+  /** While a version is being put back: the editors are closed so they cannot save over it. */
+  restoring: boolean;
 
   setTheme(theme: Theme): void;
   setLocale(locale: Locale): void;
@@ -50,6 +54,8 @@ interface AppState {
   setPresetFocus(focus: PresetFocus | null): void;
   setShelfOpen(open: boolean): void;
   assetsChanged(): void;
+  setHistoryOpen(open: boolean): void;
+  setRestoring(restoring: boolean): void;
 }
 
 export const useApp = create<AppState>()(
@@ -68,6 +74,8 @@ export const useApp = create<AppState>()(
       presetFocus: null,
       shelfOpen: false,
       assetsRevision: 0,
+      historyOpen: false,
+      restoring: false,
 
       setTheme: (theme) => set({ theme }),
       setLocale: (locale) => set({ locale }),
@@ -82,6 +90,8 @@ export const useApp = create<AppState>()(
       setPresetFocus: (presetFocus) => set({ presetFocus }),
       setShelfOpen: (shelfOpen) => set({ shelfOpen }),
       assetsChanged: () => set((s) => ({ assetsRevision: s.assetsRevision + 1 })),
+      setHistoryOpen: (historyOpen) => set({ historyOpen }),
+      setRestoring: (restoring) => set({ restoring }),
     }),
     {
       name: "ui-white.prefs",

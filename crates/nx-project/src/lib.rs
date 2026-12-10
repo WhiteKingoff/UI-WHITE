@@ -11,7 +11,7 @@
 mod files;
 mod recent;
 
-pub use files::{delete_file, list_files, read_file, resolve, write_file, FileEntry};
+pub use files::{delete_file, list_files, list_tree, read_file, resolve, write_file, FileEntry, TREE_LIMIT};
 pub use recent::{load_recent, remove_recent, touch_recent, RecentEntry, RECENT_LIMIT};
 
 use serde::{Deserialize, Serialize};

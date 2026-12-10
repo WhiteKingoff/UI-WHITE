@@ -1,5 +1,6 @@
-import { Library, Search, Sparkles, Upload, X } from "lucide-react";
+import { History, Library, Loader2, Search, Sparkles, Upload, X } from "lucide-react";
 import { motion } from "motion/react";
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { formatHotkey } from "@/app/commands";
 import { Logo } from "@/app/Logo";
@@ -7,6 +8,8 @@ import { Preferences } from "@/app/Preferences";
 import { MODES, useApp } from "@/app/store";
 import { Button } from "@/components/ui/button";
 import { DeployDialog } from "@/features/deploy/DeployDialog";
+import { AUTO_EVERY_MS, takeSnapshot } from "@/features/history/history";
+import { HistoryDialog } from "@/features/history/HistoryDialog";
 import { PresetsDialog } from "@/features/presets/PresetsDialog";
 import { DialogEditor } from "@/features/dialog/DialogEditor";
 import { HoloEditor } from "@/features/holo/HoloEditor";
@@ -50,8 +53,27 @@ function ModeTabs() {
   );
 }
 
+/** Automatic snapshots: shortly after opening, then on a timer; each only if something changed. */
+function useAutoSnapshots(project: string) {
+  useEffect(() => {
+    const snap = (reason: "open" | "timer") => {
+      if (useApp.getState().restoring) return;
+      takeSnapshot(project, reason).catch((e) => console.warn("snapshot failed", e));
+    };
+    const first = window.setTimeout(() => snap("open"), 3000);
+    const timer = window.setInterval(() => snap("timer"), AUTO_EVERY_MS);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(timer);
+    };
+  }, [project]);
+}
+
 export function Workspace({ project }: { project: ProjectInfo }) {
   const { t } = useTranslation();
+  useAutoSnapshots(project.path);
+  const restoring = useApp((s) => s.restoring);
+  const setHistoryOpen = useApp((s) => s.setHistoryOpen);
   const mode = useApp((s) => s.mode);
   const setProject = useApp((s) => s.setProject);
   const setPaletteOpen = useApp((s) => s.setPaletteOpen);
@@ -85,6 +107,16 @@ export function Workspace({ project }: { project: ProjectInfo }) {
           <Sparkles data-icon="inline-start" />
           {t("presets.button")}
         </Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="text-muted-foreground"
+          aria-label={t("history.title")}
+          title={`${t("history.title")} (${formatHotkey("mod+shift+h")})`}
+          onClick={() => setHistoryOpen(true)}
+        >
+          <History />
+        </Button>
         <Button size="sm" title={`${t("deploy.title")} (${formatHotkey("mod+shift+u")})`} onClick={() => setDeployOpen(true)}>
           <Upload data-icon="inline-start" />
           {t("deploy.button")}
@@ -107,7 +139,13 @@ export function Workspace({ project }: { project: ProjectInfo }) {
       </header>
 
       <div className="relative min-h-0">
-      {mode === "textures" || mode === "icons" ? (
+      {restoring ? (
+        // Editors stay closed while a version is put back, so they cannot save over it.
+        <div className="flex h-full items-center justify-center gap-2 text-sm text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" />
+          {t("history.restoring")}
+        </div>
+      ) : mode === "textures" || mode === "icons" ? (
         // Keyed so switching project or kind starts a clean editor.
         <PixelEditor key={`${project.path}|${mode}|${revision}`} project={project} kind={mode} />
       ) : mode === "menus" || mode === "flows" ? (
@@ -128,6 +166,7 @@ export function Workspace({ project }: { project: ProjectInfo }) {
       <LibraryDialog project={project} />
       <DeployDialog key={project.path} project={project} />
       <PresetsDialog project={project} />
+      <HistoryDialog key={`history|${project.path}`} project={project} />
 
       <footer className="flex h-7 items-center gap-3 border-t px-3 font-mono text-[11px] text-muted-foreground">
         <span>MC {manifest.mcVersion}</span>

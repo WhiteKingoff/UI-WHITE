@@ -93,6 +93,14 @@ fn list_files(project: String, dir: String) -> CmdResult<Vec<FileEntry>> {
     nx_project::list_files(Path::new(&project), &dir).map_err(err)
 }
 
+/// Every file under a folder, at any depth; names are paths relative to it.
+#[tauri::command]
+async fn list_tree(project: String, dir: String) -> CmdResult<Vec<FileEntry>> {
+    tauri::async_runtime::spawn_blocking(move || nx_project::list_tree(Path::new(&project), &dir).map_err(err))
+        .await
+        .map_err(err)?
+}
+
 #[tauri::command]
 fn read_file(project: String, path: String) -> CmdResult<Vec<u8>> {
     nx_project::read_file(Path::new(&project), &path).map_err(err)
@@ -211,6 +219,7 @@ fn main() {
             list_recent,
             remove_recent,
             list_files,
+            list_tree,
             read_file,
             write_file,
             delete_file,

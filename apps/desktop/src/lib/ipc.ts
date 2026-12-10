@@ -74,6 +74,8 @@ export const isDeployError = (e: unknown): e is DeployError => typeof e === "obj
 export interface Api {
   /** Files directly inside a project-relative folder, newest first. */
   listFiles(project: string, dir: string): Promise<FileEntry[]>;
+  /** Every file under a project-relative folder, at any depth; names are paths relative to it, sorted. */
+  listTree(project: string, dir: string): Promise<FileEntry[]>;
   readFile(project: string, path: string): Promise<Uint8Array>;
   writeFile(project: string, path: string, bytes: Uint8Array): Promise<void>;
   deleteFile(project: string, path: string): Promise<void>;
@@ -110,6 +112,7 @@ const desktopApi: Api = {
   listRecent: () => invoke("list_recent"),
   removeRecent: (path) => invoke("remove_recent", { path }),
   listFiles: (project, dir) => invoke("list_files", { project, dir }),
+  listTree: (project, dir) => invoke("list_tree", { project, dir }),
   async readFile(project, path) {
     const data = await invoke<number[] | ArrayBuffer>("read_file", { project, path });
     return data instanceof ArrayBuffer ? new Uint8Array(data) : Uint8Array.from(data);
@@ -260,6 +263,13 @@ function createBrowserApi(): Api {
         .filter(([k]) => k.startsWith(prefix) && !k.slice(prefix.length).includes("/"))
         .map(([k, f]) => ({ name: k.slice(prefix.length), size: f.bytes.length, modifiedAt: f.modifiedAt }))
         .sort((a, b) => b.modifiedAt - a.modifiedAt || a.name.localeCompare(b.name));
+    },
+    async listTree(project, dir) {
+      const prefix = key(project, dir) + "/";
+      return [...files]
+        .filter(([k]) => k.startsWith(prefix))
+        .map(([k, f]) => ({ name: k.slice(prefix.length), size: f.bytes.length, modifiedAt: f.modifiedAt }))
+        .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     },
     async readFile(project, path) {
       const file = files.get(key(project, path));

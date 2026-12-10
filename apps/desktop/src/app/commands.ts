@@ -6,6 +6,7 @@ import { useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { api, errorText, isDesktop } from "@/lib/ipc";
+import { saveVersion } from "@/features/history/HistoryDialog";
 import { MODES, useApp } from "./store";
 
 export interface Command {
@@ -105,6 +106,22 @@ export function useCommands(): Command[] {
         title: t("presets.title"),
         hotkey: "mod+shift+p",
         run: () => app().setPresetsOpen(true),
+      });
+      list.push({
+        id: "history.open",
+        group: "project",
+        title: t("history.title"),
+        hotkey: "mod+shift+h",
+        run: () => app().setHistoryOpen(true),
+      });
+      list.push({
+        id: "history.save",
+        group: "project",
+        title: t("history.saveCommand"),
+        run: () => {
+          const project = app().project;
+          if (project) saveVersion(project.path, "", t).catch((e) => toast.error(errorText(e)));
+        },
       });
       list.push({
         id: "library.manage",
