@@ -134,6 +134,9 @@ async function readClipImage(file: Blob): Promise<Clip> {
   return { x: 0, y: 0, width: bitmap.width, height: bitmap.height, rgba: new Uint8Array(data.buffer.slice(0)) };
 }
 
+/** Aseprite's own files, imported with their layers and frames. */
+const ASEPRITE = /\.(ase|aseprite)$/i;
+
 export function PixelEditor({ project, kind }: { project: ProjectInfo; kind: SpriteKind }) {
   const { t } = useTranslation();
   const dir = `sprites/${kind}`;
@@ -249,17 +252,35 @@ export function PixelEditor({ project, kind }: { project: ProjectInfo; kind: Spr
   const importPng = async (file: File) => {
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
-      const base = file.name.replace(/\.png$/i, "").replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_").replace(/\.+$/, "").slice(0, 50);
+      const ase = ASEPRITE.test(file.name);
+      const base = file.name.replace(/\.(png|ase|aseprite)$/i, "").replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_").replace(/\.+$/, "").slice(0, 50);
       const current = editorRef.current;
       if (importAs.current === "layer" && current) {
-        current.act((doc) => doc.importPngLayer(base, bytes));
+        // An Aseprite file comes in as one layer: its first frame, flattened.
+        let png: Uint8Array = bytes;
+        if (ase) {
+          const { doc } = PixelDoc.fromAseprite(bytes);
+          try {
+            png = doc.exportPng(1);
+          } finally {
+            doc.free();
+          }
+        }
+        current.act((doc) => doc.importPngLayer(base, png));
         return;
       }
       let name = isValidSpriteName(base) ? base.trim() : t(`pixel.defaultName.${kind}`);
       for (let n = 2; taken.some((x) => x.toLowerCase() === name.toLowerCase()); n++) name = `${base} ${n}`;
-      await replace(new Editor(project.path, dir, name, PixelDoc.fromPng(bytes), report, true));
+      let doc: PixelDoc;
+      if (ase) {
+        const loaded = PixelDoc.fromAseprite(bytes);
+        doc = loaded.doc;
+        if (loaded.warnings.length > 0) toast.info(loaded.warnings.map((k) => t(`pixel.aseWarnings.${k}`)).join(" "));
+      } else doc = PixelDoc.fromPng(bytes);
+      await replace(new Editor(project.path, dir, name, doc, report, true));
     } catch (e) {
-      fail(e);
+      if (e instanceof EngineError && e.key === "format" && ASEPRITE.test(file.name)) toast.error(t("pixel.aseBroken"));
+      else fail(e);
     }
   };
 
@@ -490,7 +511,7 @@ export function PixelEditor({ project, kind }: { project: ProjectInfo; kind: Spr
               void dropAsset(e);
               return;
             }
-            const file = [...e.dataTransfer.files].find((f) => /\.png$/i.test(f.name));
+            const file = [...e.dataTransfer.files].find((f) => /\.png$/i.test(f.name) || ASEPRITE.test(f.name));
             if (file) {
               importAs.current = "sprite";
               void importPng(file);
@@ -551,7 +572,7 @@ export function PixelEditor({ project, kind }: { project: ProjectInfo; kind: Spr
       <input
         ref={fileInput}
         type="file"
-        accept="image/png"
+        accept="image/png,.ase,.aseprite"
         hidden
         onChange={(e) => {
           const file = e.target.files?.[0];

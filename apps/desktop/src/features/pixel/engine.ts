@@ -15,6 +15,7 @@ interface Wasm {
   nx_blob_len(): number;
   nx_doc_new(w: number, h: number): number;
   nx_doc_from_png(ptr: number, len: number): number;
+  nx_doc_from_aseprite(ptr: number, len: number): number;
   nx_doc_load(ptr: number, len: number): number;
   nx_doc_free(id: number): void;
   nx_doc_save(id: number): number;
@@ -225,6 +226,17 @@ export class PixelDoc {
   }
   static fromPng(png: Uint8Array): PixelDoc {
     return handle(withBytes(png, (p, n) => w().nx_doc_from_png(p, n)));
+  }
+  /** A sprite from an Aseprite file, with keys of what had to be approximated (`pixel.aseWarnings`). */
+  static fromAseprite(bytes: Uint8Array): { doc: PixelDoc; warnings: string[] } {
+    const doc = handle(withBytes(bytes, (p, n) => w().nx_doc_from_aseprite(p, n)));
+    let warnings: string[] = [];
+    try {
+      warnings = JSON.parse(new TextDecoder().decode(takeResult())) as string[];
+    } catch {
+      // No warnings to show.
+    }
+    return { doc, warnings };
   }
   static load(nxs: Uint8Array): PixelDoc {
     return handle(withBytes(nxs, (p, n) => w().nx_doc_load(p, n)));

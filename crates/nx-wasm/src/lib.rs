@@ -156,6 +156,24 @@ pub unsafe extern "C" fn nx_doc_from_png(ptr: *const u8, len: usize) -> i32 {
     store(Document::from_png(input(ptr, len)))
 }
 
+/// A document from an Aseprite file. On success the result buffer holds a JSON
+/// list of warning keys (what had to be approximated).
+///
+/// # Safety
+/// See [`input`].
+#[no_mangle]
+pub unsafe extern "C" fn nx_doc_from_aseprite(ptr: *const u8, len: usize) -> i32 {
+    match Document::from_aseprite(input(ptr, len)) {
+        Ok((doc, warnings)) => {
+            let keys: Vec<&str> = warnings.iter().map(|w| w.key()).collect();
+            let json = serde_json::to_vec(&keys).unwrap_or_default();
+            STATE.with(|s| s.borrow_mut().result = json);
+            store(Ok(doc))
+        }
+        Err(e) => store(Err(e)),
+    }
+}
+
 /// # Safety
 /// See [`input`].
 #[no_mangle]

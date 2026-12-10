@@ -11,3 +11,4 @@ serde_json.workspace = true
 thiserror.workspace = true
 png = "0.18"
 crc32fast = "1"
+miniz_oxide = "0.9"

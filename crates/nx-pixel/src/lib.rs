@@ -5,6 +5,7 @@
 //!
 //! Pixels are straight (non-premultiplied) RGBA8, row-major, top-left origin.
 
+mod ase;
 mod draw;
 mod frames;
 mod io;
@@ -13,6 +14,7 @@ mod select;
 mod transform;
 mod zip;
 
+pub use ase::AseWarning;
 pub use draw::{StrokeOpts, Tool};
 pub use frames::{DEFAULT_DURATION, MAX_FRAMES, TICK_MS};
 pub use select::SelectMode;
