@@ -70,6 +70,12 @@ interface PixelState {
   unsaved: boolean;
   /** Show the previous frame faintly over the canvas. */
   onion: boolean;
+  /** The animation is playing (Enter, as in Aseprite). Not saved. */
+  playing: boolean;
+  /** Tab hides the side panels so the canvas gets the whole window. Not saved. */
+  panelsHidden: boolean;
+  /** The keyboard shortcuts sheet (F1 or ?). */
+  keysOpen: boolean;
   projectPalettes: Palette[];
 
   set(patch: Partial<PixelState>): void;
@@ -107,6 +113,9 @@ export const usePixel = create<PixelState>()(
       textSize: 12,
       unsaved: false,
       onion: false,
+      playing: false,
+      panelsHidden: false,
+      keysOpen: false,
       projectPalettes: [],
 
       set: (patch) => set(patch),

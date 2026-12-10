@@ -1,5 +1,5 @@
 import { ArrowLeft, ArrowRight, Copy, Film, Layers2, Pause, Play, Plus, Trash2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { api, errorText } from "@/lib/ipc";
@@ -76,7 +76,11 @@ export function Timeline() {
   const doc = usePixel((s) => s.doc);
   const onion = usePixel((s) => s.onion);
   const set = usePixel((s) => s.set);
-  const [playing, setPlaying] = useState(false);
+  const playing = usePixel((s) => s.playing);
+  const setPlaying = (next: boolean | ((p: boolean) => boolean)) => {
+    const value = typeof next === "function" ? next(usePixel.getState().playing) : next;
+    usePixel.getState().set({ playing: value });
+  };
 
   // Playback steps through the frames with each one's own duration; it is not an edit.
   useEffect(() => {
@@ -106,6 +110,8 @@ export function Timeline() {
       window.removeEventListener("pointerdown", stop, true);
     };
   }, [editor, playing]);
+  // Another sprite: its own animation starts stopped.
+  useEffect(() => () => usePixel.getState().set({ playing: false }), [editor]);
 
   if (!doc) return null;
   const { frame, frames } = doc;

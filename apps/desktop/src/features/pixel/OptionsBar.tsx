@@ -29,7 +29,8 @@ function Switch({ checked, onChange, children }: { checked: boolean; onChange(ch
   );
 }
 
-const Label = ({ children }: { children: React.ReactNode }) => <span className="shrink-0 text-xs text-muted-foreground">{children}</span>;
+// Narrow windows drop the captions; the controls keep their tooltips.
+const Label = ({ children }: { children: React.ReactNode }) => <span className="hidden shrink-0 text-xs text-muted-foreground xl:inline">{children}</span>;
 const Divider = () => <span className="mx-1 h-5 w-px shrink-0 bg-border" />;
 
 /** A number in a small box with its unit after it. */
@@ -195,7 +196,7 @@ export function OptionsBar({
         </Switch>
       )}
       {(s.tool === "shade" || s.tool === "gradient") && (
-        <span className="shrink-0 text-[11px] whitespace-nowrap text-muted-foreground/80">{t(`pixel.${s.tool}Hint`)}</span>
+        <span className="hidden shrink-0 text-[11px] whitespace-nowrap text-muted-foreground/80 2xl:inline">{t(`pixel.${s.tool}Hint`)}</span>
       )}
       {freehand && (
         <Switch checked={s.pixelPerfect} onChange={(pixelPerfect) => s.set({ pixelPerfect })}>
@@ -223,7 +224,8 @@ export function OptionsBar({
           {t("pixel.deselect")}
         </button>
       )}
-      {selecting && <span className="shrink-0 text-[11px] whitespace-nowrap text-muted-foreground/80">{t("pixel.selectHint")}</span>}
+      {/* Long hints only where there is room; the tool's tooltip says the same. */}
+      {selecting && <span className="hidden shrink-0 text-[11px] whitespace-nowrap text-muted-foreground/80 2xl:inline">{t("pixel.selectHint")}</span>}
 
       </div>
 
@@ -244,33 +246,36 @@ export function OptionsBar({
       <button
         type="button"
         title={t("pixel.resize.hint")}
+        aria-label={t("pixel.resize.button")}
         onClick={() => setSizeOpen(true)}
         className="flex h-7 shrink-0 items-center gap-1.5 rounded-md border bg-card px-2.5 text-xs font-medium whitespace-nowrap outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
       >
         <Maximize2 className="size-3.5" />
-        {t("pixel.resize.button")}
+        <span className="hidden 2xl:inline">{t("pixel.resize.button")}</span>
       </button>
       <CanvasSizeDialog open={sizeOpen} onOpenChange={setSizeOpen} />
       {onSymbol && (
         <button
           type="button"
           title={t("pixel.symbol.buttonHint")}
+          aria-label={t("pixel.symbol.button")}
           onClick={onSymbol}
           className="flex h-7 shrink-0 items-center gap-1.5 rounded-md border bg-card px-2.5 text-xs font-medium whitespace-nowrap outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
         >
           <MessageSquareText className="size-3.5" />
-          {t("pixel.symbol.button")}
+          <span className="hidden 2xl:inline">{t("pixel.symbol.button")}</span>
         </button>
       )}
       {onCopyTitle && (
         <button
           type="button"
           title={t("pixel.copyTitleHint")}
+          aria-label={t("pixel.copyTitle")}
           onClick={onCopyTitle}
           className="flex h-7 shrink-0 items-center gap-1.5 rounded-md border bg-card px-2.5 text-xs font-medium whitespace-nowrap outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
         >
           <Clipboard className="size-3.5" />
-          {t("pixel.copyTitle")}
+          <span className="hidden 2xl:inline">{t("pixel.copyTitle")}</span>
         </button>
       )}
     </div>

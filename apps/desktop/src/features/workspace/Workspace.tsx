@@ -1,11 +1,11 @@
-import { History, Library, Loader2, Search, Sparkles, Upload, X } from "lucide-react";
+import { Captions, Gauge, History, Image as ImageIcon, LayoutGrid, Library, Loader2, MessageSquareText, Puzzle, Search, Shapes, Sparkles, Upload, Workflow, X } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { formatHotkey } from "@/app/commands";
 import { Logo } from "@/app/Logo";
 import { Preferences } from "@/app/Preferences";
-import { MODE_PRESETS, MODES, SHELF_MODES, useApp } from "@/app/store";
+import { type Mode, MODE_PRESETS, MODES, SHELF_MODES, useApp } from "@/app/store";
 import { Button } from "@/components/ui/button";
 import { DeployDialog } from "@/features/deploy/DeployDialog";
 import { AUTO_EVERY_MS, takeSnapshot } from "@/features/history/history";
@@ -22,20 +22,35 @@ import { PixelEditor } from "@/features/pixel/PixelEditor";
 import type { ProjectInfo } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
 
+const MODE_ICONS: Record<Mode, typeof Library> = {
+  textures: ImageIcon,
+  icons: Shapes,
+  menus: LayoutGrid,
+  flows: Workflow,
+  hud: Gauge,
+  dialogs: MessageSquareText,
+  holograms: Captions,
+  plugins: Puzzle,
+};
+
 function ModeTabs() {
   const { t } = useTranslation();
   const mode = useApp((s) => s.mode);
   const setMode = useApp((s) => s.setMode);
   return (
-    <nav className="flex items-center gap-0.5 rounded-lg bg-muted p-0.5" aria-label="Modes">
-      {MODES.map((m) => (
+    <nav className="flex shrink-0 items-center gap-0.5 rounded-lg bg-muted p-0.5" aria-label={t("workspace.modes")}>
+      {MODES.map((m, i) => {
+        const Icon = MODE_ICONS[m];
+        return (
         <button
           key={m}
           type="button"
           aria-current={m === mode ? "page" : undefined}
+          aria-label={t(`modes.${m}`)}
+          title={`${t(`modes.${m}`)} (${formatHotkey(`mod+${i + 1}`)})`}
           onClick={() => setMode(m)}
           className={cn(
-            "relative rounded-md px-3 py-1 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
+            "relative flex items-center gap-1.5 rounded-md px-2.5 py-1 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
             m === mode ? "text-foreground" : "text-muted-foreground hover:text-foreground",
           )}
         >
@@ -46,9 +61,12 @@ function ModeTabs() {
               transition={{ type: "spring", stiffness: 500, damping: 40 }}
             />
           )}
-          <span className="relative">{t(`modes.${m}`)}</span>
+          <Icon className="relative size-4 xl:hidden" />
+          {/* Narrow windows show the icons only, so the editors keep their side panels. */}
+          <span className="relative hidden xl:inline">{t(`modes.${m}`)}</span>
         </button>
-      ))}
+        );
+      })}
     </nav>
   );
 }
@@ -87,10 +105,12 @@ export function Workspace({ project }: { project: ProjectInfo }) {
   const codepoint = `U+${manifest.codepointStart.toString(16).toUpperCase().padStart(4, "0")}`;
 
   return (
-    <div className="grid h-full grid-rows-[auto_minmax(0,1fr)_auto] bg-background">
-      <header className="flex h-11 items-center gap-3 border-b px-3">
+    <div className="grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] bg-background">
+      <header className="flex h-11 min-w-0 items-center gap-2 overflow-hidden border-b px-3">
         <Logo size={22} />
-        <span className="max-w-48 truncate text-sm font-semibold">{manifest.name}</span>
+        <span className="hidden max-w-40 min-w-0 truncate text-sm font-semibold lg:inline" title={manifest.name}>
+          {manifest.name}
+        </span>
         <ModeTabs />
         <div className="flex-1" />
         {SHELF_MODES.includes(mode) && (
@@ -99,15 +119,17 @@ export function Workspace({ project }: { project: ProjectInfo }) {
             size="sm"
             aria-pressed={shelfOpen}
             className={cn("text-muted-foreground", shelfOpen && "bg-muted text-foreground")}
+            title={t("library.open")}
+            aria-label={t("library.open")}
             onClick={() => setShelfOpen(!shelfOpen)}
           >
             <Library data-icon="inline-start" />
-            {t("library.open")}
+            <span className="hidden 2xl:inline">{t("library.open")}</span>
           </Button>
         )}
-        <Button variant="ghost" size="sm" className="text-muted-foreground" title={`${t("presets.title")} (${formatHotkey("mod+shift+p")})`} onClick={() => openPresets(MODE_PRESETS[mode])}>
+        <Button variant="ghost" size="sm" className="text-muted-foreground" title={`${t("presets.title")} (${formatHotkey("mod+shift+p")})`} aria-label={t("presets.title")} onClick={() => openPresets(MODE_PRESETS[mode])}>
           <Sparkles data-icon="inline-start" />
-          {t("presets.button")}
+          <span className="hidden 2xl:inline">{t("presets.button")}</span>
         </Button>
         <Button
           variant="ghost"
@@ -119,14 +141,14 @@ export function Workspace({ project }: { project: ProjectInfo }) {
         >
           <History />
         </Button>
-        <Button size="sm" title={`${t("deploy.title")} (${formatHotkey("mod+shift+u")})`} onClick={() => setDeployOpen(true)}>
+        <Button size="sm" title={`${t("deploy.title")} (${formatHotkey("mod+shift+u")})`} aria-label={t("deploy.title")} onClick={() => setDeployOpen(true)}>
           <Upload data-icon="inline-start" />
-          {t("deploy.button")}
+          <span className="hidden lg:inline">{t("deploy.button")}</span>
         </Button>
-        <Button variant="outline" size="sm" className="text-muted-foreground" onClick={() => setPaletteOpen(true)}>
+        <Button variant="outline" size="sm" className="text-muted-foreground" title={`${t("workspace.search")} (${formatHotkey("mod+k")})`} aria-label={t("workspace.search")} onClick={() => setPaletteOpen(true)}>
           <Search data-icon="inline-start" />
-          {t("workspace.search")}
-          <kbd className="ml-2 font-mono text-[11px] opacity-70">{formatHotkey("mod+k")}</kbd>
+          <span className="hidden 2xl:inline">{t("workspace.search")}</span>
+          <kbd className="ml-1 font-mono text-[11px] opacity-70">{formatHotkey("mod+k")}</kbd>
         </Button>
         <Preferences />
         <Button

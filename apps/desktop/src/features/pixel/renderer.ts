@@ -196,6 +196,11 @@ export class CanvasRenderer {
     this.invalidate();
   }
 
+  /** Sets the zoom keeping the middle of the view in place (the 1–6 keys). */
+  zoomTo(zoom: number) {
+    this.setZoom(zoom, this.canvas.clientWidth / 2, this.canvas.clientHeight / 2);
+  }
+
   zoomStep(direction: 1 | -1, cx = this.canvas.clientWidth / 2, cy = this.canvas.clientHeight / 2) {
     const next =
       direction > 0 ? ZOOM_STEPS.find((z) => z > this.zoom) : [...ZOOM_STEPS].reverse().find((z) => z < this.zoom);

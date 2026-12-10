@@ -1,6 +1,7 @@
 import { usePendingSave } from "@/lib/pending";
+import { cn } from "@/lib/utils";
 import { useApp } from "@/app/store";
-import { ImageUp, Minus, Plus, Scan } from "lucide-react";
+import { ImageUp, Keyboard, Minus, Plus, Scan } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -22,7 +23,8 @@ import { TextOverlay } from "./TextOverlay";
 import { toHex } from "./color";
 import { ColorPanel } from "./ColorPanel";
 import { Editor, EditorContext } from "./editor";
-import { type Clip, EngineError, loadEngine, PixelDoc, TOOL_CODE } from "./engine";
+import { type Clip, EngineError, loadEngine, PixelDoc, TOOL_CODE, TURN } from "./engine";
+import { KeysDialog } from "./KeysDialog";
 import { LayersPanel } from "./LayersPanel";
 import { OptionsBar } from "./OptionsBar";
 import { OnionSkin, Timeline } from "./Timeline";
@@ -97,6 +99,9 @@ function ZoomStrip({ editor }: { editor: Editor }) {
       <IconButton title={t("pixel.zoomIn")} onClick={() => editor.renderer?.zoomStep(1)}>
         <Plus />
       </IconButton>
+      <IconButton title={`${t("pixel.keys.title")} (F1)`} onClick={() => usePixel.getState().set({ keysOpen: true })}>
+        <Keyboard />
+      </IconButton>
       <IconButton title={`${t("pixel.fit")} (${formatHotkey("mod+0")})`} onClick={() => editor.renderer?.fit()}>
         <Scan />
       </IconButton>
@@ -139,6 +144,9 @@ async function readClipImage(file: Blob): Promise<Clip> {
 
 /** Arrow keys for nudging with the move tool. */
 const NUDGE = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as const;
+
+/** Aseprite's zoom keys: 1 = 100 %, 2 = 200 %, 3 = 400 % … 6 = 3200 %. */
+const ZOOM_KEYS: Record<string, number> = { Digit1: 1, Digit2: 2, Digit3: 4, Digit4: 8, Digit5: 16, Digit6: 32 };
 
 /** Aseprite's own files, imported with their layers and frames. */
 const ASEPRITE = /\.(ase|aseprite)$/i;
@@ -463,14 +471,75 @@ export function PixelEditor({ project, kind }: { project: ProjectInfo; kind: Spr
         else if (e.code === "KeyA") current.act((d) => d.selectAll());
         else if (e.code === "KeyD") current.act((d) => d.selectNone());
         else if (e.code === "Digit0") current.renderer?.fit();
+        // Layers, with Aseprite's keys: duplicate, merge down.
+        else if (e.code === "KeyJ") current.act((d) => d.duplicateLayer(d.state().active));
+        else if (e.code === "KeyE") current.act((d) => d.mergeDown(d.state().active));
+        else if (e.code === "Quote") s.set({ grid: !s.grid });
         else return;
         e.preventDefault();
         return;
       }
-      if (e.altKey) return;
+
+      // Frames: Alt+N a copy of this frame, Alt+B an empty one.
+      if (e.altKey) {
+        if (!current || e.shiftKey) return;
+        if (e.code === "KeyN") current.act((d) => d.addFrame(true));
+        else if (e.code === "KeyB") current.act((d) => d.addFrame(false));
+        else return;
+        e.preventDefault();
+        return;
+      }
+
+      const state = current?.doc.state();
+      const frameCount = state?.frames.length ?? 0;
+      const goFrame = (index: number) => {
+        if (!current || frameCount < 2) return;
+        s.set({ playing: false });
+        current.act((d) => d.setFrame(((index % frameCount) + frameCount) % frameCount));
+      };
+      const goLayer = (index: number) => {
+        if (!current || !state || index < 0 || index >= state.layers.length) return;
+        current.act((d) => d.setActive(index));
+      };
+
+      if (e.shiftKey) {
+        if (e.code === "KeyN") current?.act((d) => d.addLayer());
+        else if (e.code === "KeyH") current?.act((d) => d.turn(TURN.flipX));
+        else if (e.code === "KeyV") current?.act((d) => d.turn(TURN.flipY));
+        else if (e.code === "Slash") s.set({ keysOpen: true });
+        else if (!(e.code in NUDGE && s.tool === "move")) return;
+        if (!(e.code in NUDGE)) {
+          e.preventDefault();
+          return;
+        }
+      }
 
       const tool = TOOLS.find((id) => e.code === `Key${TOOL_KEYS[id]}`);
-      if (tool) s.set({ tool });
+      if (e.code === "F1") {
+        e.preventDefault();
+        s.set({ keysOpen: true });
+      } else if (e.code === "Tab") {
+        e.preventDefault();
+        s.set({ panelsHidden: !s.panelsHidden });
+      } else if (e.code === "Enter" && frameCount > 1) {
+        e.preventDefault();
+        s.set({ playing: !s.playing });
+      } else if (e.code === "F3") {
+        e.preventDefault();
+        s.set({ onion: !s.onion });
+      } else if (e.code in ZOOM_KEYS) current?.renderer?.zoomTo(ZOOM_KEYS[e.code]);
+      else if (e.code === "Comma") goFrame((state?.frame ?? 0) - 1);
+      else if (e.code === "Period") goFrame((state?.frame ?? 0) + 1);
+      else if (e.code === "Home") goFrame(0);
+      else if (e.code === "End") goFrame(frameCount - 1);
+      // Arrows walk frames and layers, as in Aseprite; with the move tool they nudge instead.
+      else if (s.tool !== "move" && (e.code === "ArrowLeft" || e.code === "ArrowRight")) {
+        e.preventDefault();
+        goFrame((state?.frame ?? 0) + (e.code === "ArrowLeft" ? -1 : 1));
+      } else if (s.tool !== "move" && (e.code === "ArrowUp" || e.code === "ArrowDown")) {
+        e.preventDefault();
+        goLayer((state?.active ?? 0) + (e.code === "ArrowUp" ? 1 : -1));
+      } else if (tool) s.set({ tool });
       else if (e.code === "KeyX") s.swapColors();
       else if ((e.code === "Delete" || e.code === "Backspace") && s.selection) current?.act((d) => d.clearSelected());
       else if (e.code === "BracketLeft") s.setSize(s.size - 1);
@@ -493,9 +562,11 @@ export function PixelEditor({ project, kind }: { project: ProjectInfo; kind: Spr
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
+  const panelsHidden = usePixel((s) => s.panelsHidden);
+
   return (
     <EditorContext value={editor}>
-      <div className="grid h-full min-h-0 grid-cols-[minmax(0,1fr)_17rem]">
+      <div className={cn("grid h-full min-h-0", panelsHidden ? "grid-cols-[minmax(0,1fr)]" : "grid-cols-[minmax(0,1fr)_17rem]")}>
         <div className="flex min-h-0 min-w-0 flex-col">
         {/* Across the full width, so every option fits without scrolling. */}
         {editor && (
@@ -504,8 +575,9 @@ export function PixelEditor({ project, kind }: { project: ProjectInfo; kind: Spr
             onSymbol={kind === "icons" ? () => void editor.save().then(() => setSymbolOf(editor.name)) : undefined}
           />
         )}
-        <div className="grid min-h-0 flex-1 grid-cols-[2.75rem_11rem_minmax(0,1fr)]">
+        <div className={cn("grid min-h-0 flex-1", panelsHidden ? "grid-cols-[2.75rem_minmax(0,1fr)]" : "grid-cols-[2.75rem_11rem_minmax(0,1fr)]")}>
         <ToolRail />
+        {!panelsHidden && (
         <SpriteList
           kind={kind}
           files={files}
@@ -516,6 +588,7 @@ export function PixelEditor({ project, kind }: { project: ProjectInfo; kind: Spr
           onImport={() => pickPng("sprite")}
           onDelete={(name) => void remove(name)}
         />
+        )}
 
         <main
           className="flex min-h-0 min-w-0 flex-col"
@@ -545,6 +618,15 @@ export function PixelEditor({ project, kind }: { project: ProjectInfo; kind: Spr
                 <TextOverlay editor={editor} />
                 <StatusStrip project={project} kind={kind} name={editor.name} />
                 <ZoomStrip editor={editor} />
+                {panelsHidden && (
+                  <button
+                    type="button"
+                    onClick={() => usePixel.getState().set({ panelsHidden: false })}
+                    className="absolute top-2 right-2 rounded-md border bg-card/90 px-2 py-1 font-mono text-[11px] text-muted-foreground backdrop-blur hover:text-foreground"
+                  >
+                    {t("pixel.keys.showPanels")}
+                  </button>
+                )}
               </div>
               <Timeline />
             </>
@@ -573,11 +655,14 @@ export function PixelEditor({ project, kind }: { project: ProjectInfo; kind: Spr
         </div>
         </div>
 
+        {!panelsHidden && (
         <aside className="flex min-h-0 flex-col overflow-y-auto border-l">
           <ColorPanel />
           <PalettePanel onChange={savePalettes} />
           {editor && <LayersPanel onImportLayer={() => pickPng("layer")} />}
         </aside>
+        )}
+        <KeysDialog />
       </div>
 
       <SymbolDialog project={project} sprite={symbolOf} onClose={() => setSymbolOf(null)} />
