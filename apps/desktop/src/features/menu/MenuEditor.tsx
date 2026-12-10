@@ -1,6 +1,6 @@
 import { useTypingMerge } from "@/lib/undo";
 import { usePendingSave } from "@/lib/pending";
-import { FileInput, FileOutput, Gamepad2, LayoutGrid, Plus, Redo2, Trash2, Undo2 } from "lucide-react";
+import { ChevronDown, ChevronUp, ClipboardPaste, Copy, CopyPlus, FileInput, FileOutput, Gamepad2, LayoutGrid, Maximize, Minus, Plus, Redo2, Search, Trash2, Undo2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -28,7 +28,9 @@ import templates from "./templates.json";
 import { ItemInspector, MenuSettings } from "./Inspector";
 import { MenuCanvas } from "./MenuCanvas";
 import { PlayMode } from "./PlayMode";
-import { addState, clearSlot, type Item, itemsAt, type Menu, MENUS_DIR, moveSlot, moveState, newItem, newMenu, normalizeMenu, parseMenu, serializeMenu, setRows, toggleSlot, updateItem } from "./model";
+import { addState, clearSlot, type Item, itemsAt, type Menu, MENUS_DIR, moveSlot, moveState, newItem, newMenu, nextFreeSlot, normalizeMenu, parseMenu, pasteItem, plainText, serializeMenu, setRows, toggleSlot, updateItem } from "./model";
+import { ItemIcon, useHasIcon } from "@/features/assets/ItemIcon";
+import { shortId } from "@/features/assets/mc";
 
 const SAVE_DELAY_MS = 600;
 const HISTORY_LIMIT = 100;
@@ -40,6 +42,89 @@ const MENU_DROPS = ["texture", "menu"] as const;
 
 /** Starting points taken from real server menus (see scripts/scan-to-templates.mjs). */
 const TEMPLATES = templates as unknown as { key: string; name: { ru: string; en: string }; menu: Menu }[];
+
+/** Screen zoom steps for the menu canvas; "fit" picks the largest that fits. */
+const ZOOMS = [0.5, 0.67, 0.75, 0.9, 1, 1.25, 1.5, 2] as const;
+
+/** A labelled icon button for the floating slot bar: the label shows from lg up. */
+function PillButton({ label, keys, children, ...props }: React.ComponentProps<"button"> & { label: string; keys: string }) {
+  return (
+    <button
+      type="button"
+      title={`${label} (${keys})`}
+      aria-label={label}
+      className="flex h-7 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-35 [&_svg]:size-3.5"
+      {...props}
+    >
+      {children}
+      <span className="hidden lg:inline">{label}</span>
+    </button>
+  );
+}
+
+function RowIcon({ material }: { material: string }) {
+  const id = shortId(material);
+  return useHasIcon(id) ? <ItemIcon material={id} size={20} /> : <span className="size-4 rounded-sm bg-muted-foreground/40" />;
+}
+
+/** Every item of the menu as a list, as layers are in a drawing program: search, pick, see where it sits. */
+function ItemList({
+  menu,
+  selected,
+  shown,
+  label,
+  slotsOf,
+  onPick,
+}: {
+  menu: Menu;
+  selected: number | null;
+  shown: string | null;
+  label(item: Item): string;
+  slotsOf(item: Item): number[];
+  onPick(item: Item): void;
+}) {
+  const { t } = useTranslation();
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+  const rows = [...menu.items]
+    .sort((a, b) => Math.min(...a.slots) - Math.min(...b.slots) || a.priority - b.priority)
+    .filter((i) => !q || label(i).toLowerCase().includes(q) || i.material.includes(q) || i.slots.some((s) => String(s) === q));
+  return (
+    <>
+      <div className="relative shrink-0 px-2 pb-2">
+        <Search className="pointer-events-none absolute top-1/2 left-4 size-3.5 -translate-y-1/2 text-muted-foreground" />
+        <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("menu.itemSearch")} aria-label={t("menu.itemSearch")} className="h-8 pl-7 text-xs" />
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-1 pb-2">
+        {rows.length === 0 ? (
+          <p className="px-3 py-4 text-center text-xs leading-snug text-muted-foreground">{menu.items.length === 0 ? t("menu.itemsEmpty") : t("menu.itemsNone")}</p>
+        ) : (
+          rows.map((i) => {
+            const slots = slotsOf(i);
+            const active = i.id === shown || (shown === null && selected !== null && i.slots.includes(selected));
+            return (
+              <button
+                key={i.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => onPick(i)}
+                className={cn(
+                  "flex h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  active ? "bg-primary/15 text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                )}
+              >
+                <RowIcon material={i.material} />
+                <span className="min-w-0 flex-1 truncate">{label(i)}</span>
+                {i.view.length > 0 && <span title={t("menu.stateConditional")} className="size-1.5 shrink-0 rounded-full bg-amber-400" />}
+                <span className="shrink-0 font-mono text-[10px] opacity-60">{slots.length > 1 ? `${slots[0]}+${slots.length - 1}` : slots[0]}</span>
+              </button>
+            );
+          })
+        )}
+      </div>
+    </>
+  );
+}
 
 function NewMenuDialog({
   open,
@@ -442,6 +527,86 @@ export function MenuEditor({ project, view = "design" }: { project: ProjectInfo;
   const states = menu && selected !== null ? itemsAt(menu, selected) : [];
   const item: Item | undefined = states.find((i) => i.id === stateId) ?? states[0];
 
+  /** The actions strip under the canvas is open. */
+  const [actionsOpen, setActionsOpen] = useState(true);
+  /** A copied item, kept across menus so it can be pasted into another one. */
+  const clipboard = useRef<Item | null>(null);
+  const [, setClipboardTick] = useState(0);
+
+  const pickItem = (picked: Item) => {
+    setSelected(Math.min(...picked.slots));
+    setStateId(picked.id);
+  };
+  const addAtSelected = () => {
+    const current = live.current.menu;
+    if (!current || selected === null) return;
+    commit({ ...current, items: [...current.items, newItem(current, selected)] });
+  };
+  const copySelected = () => {
+    if (!item) return;
+    clipboard.current = structuredClone(item);
+    setClipboardTick((n) => n + 1);
+    toast.success(t("menu.copied"));
+  };
+  const pasteSelected = () => {
+    const current = live.current.menu;
+    if (!current || selected === null || !clipboard.current) return;
+    commit(pasteItem(current, selected, clipboard.current));
+    setStateId(null);
+  };
+  /** A copy of the selected item in the next free slot, which becomes selected. */
+  const duplicateSelected = () => {
+    const current = live.current.menu;
+    if (!current || selected === null || !item) return;
+    const to = nextFreeSlot(current, selected);
+    if (to === null) {
+      toast.error(t("menu.full"));
+      return;
+    }
+    commit(pasteItem(current, to, item));
+    setSelected(to);
+    setStateId(null);
+  };
+
+  // Canvas zoom: fits the stage until the user picks a level.
+  const stageRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const [natural, setNatural] = useState({ w: 0, h: 0 });
+  const [stage, setStage] = useState({ w: 0, h: 0 });
+  const [manualZoom, setManualZoom] = useState<number | null>(null);
+  useEffect(() => {
+    const observer = new ResizeObserver(() => {
+      const c = canvasRef.current;
+      const st = stageRef.current;
+      if (c) setNatural({ w: c.offsetWidth, h: c.offsetHeight });
+      if (st) setStage({ w: st.clientWidth, h: st.clientHeight });
+    });
+    if (canvasRef.current) observer.observe(canvasRef.current);
+    if (stageRef.current) observer.observe(stageRef.current);
+    return () => observer.disconnect();
+  }, [menu !== null]);
+  // Fit leaves room for the padding and the slot bar; it never blows the window up past 1:1.
+  const fit = natural.w > 0 && stage.w > 0 ? Math.max(0.35, Math.min(1, (stage.w - 48) / natural.w, (stage.h - 80) / natural.h)) : 1;
+  const zoom = manualZoom ?? fit;
+  const stepZoom = (dir: 1 | -1) => {
+    const next = dir > 0 ? ZOOMS.find((z) => z > zoom + 0.001) : [...ZOOMS].reverse().find((z) => z < zoom - 0.001);
+    if (next !== undefined) setManualZoom(next);
+  };
+  // Ctrl+wheel zooms the canvas, as in a web editor.
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      stepZoomRef.current(e.deltaY < 0 ? 1 : -1);
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [menu !== null]);
+  const stepZoomRef = useRef(stepZoom);
+  stepZoomRef.current = stepZoom;
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const mod = isMac ? e.metaKey : e.ctrlKey;
@@ -454,12 +619,25 @@ export function MenuEditor({ project, view = "design" }: { project: ProjectInfo;
       else if (mod && e.code === "KeyS") void flush();
       else if (!mod && (e.code === "Delete" || e.code === "Backspace") && selected !== null && itemsAt(current, selected).length > 0) commit(clearSlot(current, selected));
       else if (!mod && e.code === "Escape") setSelected(null);
-      else return;
+      else if (mod && e.code === "KeyC" && item) copySelected();
+      else if (mod && e.code === "KeyV" && selected !== null && clipboard.current) pasteSelected();
+      else if (mod && e.code === "KeyD" && item) duplicateSelected();
+      else if (mod && e.code === "Digit0") setManualZoom(null);
+      else if (!mod && (e.code === "Enter" || e.code === "NumpadEnter") && selected !== null && !item) addAtSelected();
+      else if (!mod && !e.shiftKey && e.code.startsWith("Arrow") && selected !== null) {
+        // Arrows walk the slots, as a cursor does in a grid.
+        const size = current.rows * 9;
+        const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -9, ArrowDown: 9 }[e.code] ?? 0;
+        const to = selected + step;
+        if (to < 0 || to >= size) return;
+        setSelected(to);
+        setStateId(null);
+      } else return;
       e.preventDefault();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [travel, flush, commit, selected, playing]);
+  });
 
   useEffect(() => {
     if (!confirmDelete) return;
@@ -467,58 +645,37 @@ export function MenuEditor({ project, view = "design" }: { project: ProjectInfo;
     return () => window.clearTimeout(timer);
   }, [confirmDelete]);
 
+  // The selected slot's item, as a row in the item list and in the actions panel.
+  const slotsOf = (i: Item) => [...i.slots].sort((a, b) => a - b);
+  const addItem = () => {
+    const current = live.current.menu;
+    if (!current) return;
+    const at = selected !== null && itemsAt(current, selected).length === 0 ? selected : nextFreeSlot(current, selected ?? -1);
+    if (at === null) {
+      toast.error(t("menu.full"));
+      return;
+    }
+    commit({ ...current, items: [...current.items, newItem(current, at)] });
+    setSelected(at);
+    setStateId(null);
+  };
+  const itemLabel = (i: Item) => plainText(i.name) || shortId(i.material);
+
   return (
     <div className={cn("grid h-full min-h-0", flow ? "grid-cols-[13rem_minmax(0,1fr)]" : "grid-cols-[13rem_minmax(0,1fr)_19rem]")}>
       <aside data-tour="list" className="flex min-h-0 flex-col border-r">
         <PanelTitle
           actions={
-            <>
-              <IconButton title={t("menu.import.button")} onClick={() => importInput.current?.click()}>
-                <FileInput />
-              </IconButton>
-              <PresetsIconButton category="menus" />
-              <IconButton title={t("menu.new")} onClick={() => setNewOpen(true)}>
+            menu && (
+              <IconButton title={`${t("menu.addItem")} (Enter)`} onClick={addItem}>
                 <Plus />
               </IconButton>
-            </>
+            )
           }
         >
-          {t("modes.menus")}
+          {t("menu.items")}
         </PanelTitle>
-        <ul className="min-h-0 flex-1 overflow-y-auto p-1">
-          {ids.map((id) => (
-            <li key={id} className={cn("group flex h-8 items-center rounded-md", id === menu?.id ? "bg-primary/15" : "hover:bg-muted")}>
-              <button
-                type="button"
-                className="flex h-full min-w-0 flex-1 items-center gap-1.5 px-2 text-left text-sm outline-none"
-                onClick={() => void open(id)}
-              >
-                <LayoutGrid className="size-3.5 shrink-0 text-muted-foreground" />
-                <span className="truncate font-mono text-xs">{id}</span>
-              </button>
-              {confirmDelete === id ? (
-                <button
-                  type="button"
-                  className="mr-1 h-6 rounded bg-destructive/20 px-1.5 text-xs font-medium text-destructive outline-none"
-                  onClick={() => {
-                    setConfirmDelete(null);
-                    void remove(id);
-                  }}
-                >
-                  {t("pixel.deleteConfirm")}
-                </button>
-              ) : (
-                <IconButton
-                  title={t("pixel.deleteSprite")}
-                  className="mr-0.5 size-6 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-                  onClick={() => setConfirmDelete(id)}
-                >
-                  <Trash2 />
-                </IconButton>
-              )}
-            </li>
-          ))}
-        </ul>
+        {menu && <ItemList menu={menu} selected={selected} shown={item?.id ?? null} label={itemLabel} slotsOf={slotsOf} onPick={pickItem} />}
       </aside>
 
       <main
@@ -536,61 +693,156 @@ export function MenuEditor({ project, view = "design" }: { project: ProjectInfo;
           void dropAsset(e);
         }}
       >
-        {menu ? (
-          <>
-            <div className="flex h-10 shrink-0 items-center gap-1 border-b px-2">
-              <IconButton
-                title={`${t("pixel.undo")} (${formatHotkey("mod+z")})`}
-                disabled={history.undo.length === 0}
-                onClick={() => travel("undo")}
+        {/* Menus as tabs, as screens are in a web editor; the open one's commands on the right. */}
+        <div data-tour="menuTabs" className="flex h-10 shrink-0 items-center gap-1 border-b pr-2">
+          <div role="tablist" aria-label={t("modes.menus")} className="flex h-full min-w-0 flex-1 items-end gap-0.5 overflow-x-auto pl-1 [scrollbar-width:none]">
+            {ids.map((id) => (
+              <div
+                key={id}
+                className={cn(
+                  "group flex h-8 shrink-0 items-center rounded-t-md border border-b-0",
+                  id === menu?.id ? "bg-background text-foreground" : "border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                )}
               >
+                <button type="button" role="tab" aria-selected={id === menu?.id} className="flex h-full items-center gap-1.5 pr-0.5 pl-2 font-mono text-xs outline-none xl:pr-1 xl:pl-2.5" onClick={() => void open(id)}>
+                  <LayoutGrid className="hidden size-3.5 shrink-0 opacity-70 xl:block" />
+                  {id}
+                </button>
+                {confirmDelete === id ? (
+                  <button
+                    type="button"
+                    className="mr-1 h-6 rounded bg-destructive/20 px-1.5 text-xs font-medium text-destructive outline-none"
+                    onClick={() => {
+                      setConfirmDelete(null);
+                      void remove(id);
+                    }}
+                  >
+                    {t("pixel.deleteConfirm")}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    title={t("menu.delete")}
+                    aria-label={t("menu.delete")}
+                    className="mr-1 grid size-5 place-items-center rounded opacity-0 outline-none group-hover:opacity-70 hover:bg-muted hover:!opacity-100 focus-visible:opacity-100"
+                    onClick={() => setConfirmDelete(id)}
+                  >
+                    <X className="size-3" />
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+          {/* Outside the scrolling tabs, so they stay in reach however many menus there are. */}
+          <IconButton title={t("menu.new")} onClick={() => setNewOpen(true)}>
+            <Plus />
+          </IconButton>
+          <span className="hidden xl:contents">
+            <PresetsIconButton category="menus" />
+          </span>
+          <IconButton title={t("menu.import.button")} onClick={() => importInput.current?.click()}>
+            <FileInput />
+          </IconButton>
+          <span className="mx-1 h-5 w-px shrink-0 bg-border" />
+          {menu && (
+            <>
+              <IconButton title={`${t("pixel.undo")} (${formatHotkey("mod+z")})`} disabled={history.undo.length === 0} onClick={() => travel("undo")}>
                 <Undo2 />
               </IconButton>
-              <IconButton
-                title={`${t("pixel.redo")} (${formatHotkey("mod+shift+z")})`}
-                disabled={history.redo.length === 0}
-                onClick={() => travel("redo")}
-              >
+              <IconButton title={`${t("pixel.redo")} (${formatHotkey("mod+shift+z")})`} disabled={history.redo.length === 0} onClick={() => travel("redo")}>
                 <Redo2 />
               </IconButton>
-              <span className="ml-2 truncate font-mono text-xs text-muted-foreground">
-                {menu.id} · {menu.rows * 9} · {saved ? t("pixel.saved") : t("pixel.unsaved")}
-              </span>
-              <div className="flex-1" />
-              <Button data-tour="play" size="sm" variant="outline" title={`${t("menu.play.open")} (F5)`} onClick={() => setPlaying(true)}>
+              <Button data-tour="play" size="sm" variant="outline" className="ml-1" title={`${t("menu.play.open")} (F5)`} onClick={() => setPlaying(true)}>
                 <Gamepad2 data-icon="inline-start" />
-                {t("menu.play.open")}
+                <span className="hidden xl:inline">{t("menu.play.open")}</span>
               </Button>
               <Button data-tour="export" size="sm" onClick={() => void runExport()}>
                 <FileOutput data-icon="inline-start" />
                 {t("menu.export")}
               </Button>
+            </>
+          )}
+        </div>
+
+        {menu ? (
+          <>
+            <div className="relative min-h-0 flex-1">
+              <div ref={stageRef} data-tour="stage" className="canvas-backdrop absolute inset-0 overflow-auto">
+                <div className="grid min-h-full min-w-full place-items-center px-6 pt-12 pb-8" onPointerDown={(e) => e.target === e.currentTarget && setSelected(null)}>
+                  <div style={{ width: natural.w * zoom, height: natural.h * zoom }}>
+                    <div ref={canvasRef} className="flow-root w-max origin-top-left" style={{ transform: `scale(${zoom})` }}>
+                      <MenuCanvas
+                        menu={menu}
+                        background={background}
+                        selected={selected}
+                        shown={item?.id ?? null}
+                        accent={flow}
+                        zoom={zoom}
+                        onSelect={setSelected}
+                        onCreate={(slot) => {
+                          commit({ ...menu, items: [...menu.items, newItem(menu, slot)] });
+                          setSelected(slot);
+                        }}
+                        onMove={(from, to) => commit(moveSlot(menu, from, to))}
+                        onToggle={(slot) => item && commit(toggleSlot(menu, item.id, slot))}
+                        onBackgroundMove={(x, y) => commit({ ...menu, backgroundX: x, backgroundY: y })}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* What can be done with the selected slot, in reach without a right click. */}
+              {selected !== null && (
+                <div className="absolute top-2 left-1/2 z-10 flex -translate-x-1/2 items-center gap-0.5 rounded-lg border bg-card/95 p-1 shadow-md backdrop-blur">
+                  <span className="px-2 font-mono text-xs whitespace-nowrap text-muted-foreground">{t("menu.slotLabel", { slot: selected })}</span>
+                  {item ? (
+                    <>
+                      <PillButton label={t("menu.copy")} keys={formatHotkey("mod+c")} onClick={copySelected}>
+                        <Copy />
+                      </PillButton>
+                      <PillButton label={t("menu.duplicate")} keys={formatHotkey("mod+d")} onClick={duplicateSelected}>
+                        <CopyPlus />
+                      </PillButton>
+                    </>
+                  ) : (
+                    <PillButton label={t("menu.addHere")} keys="Enter" onClick={addAtSelected}>
+                      <Plus />
+                    </PillButton>
+                  )}
+                  <PillButton label={t("menu.paste")} keys={formatHotkey("mod+v")} disabled={!clipboard.current} onClick={pasteSelected}>
+                    <ClipboardPaste />
+                  </PillButton>
+                  {item && (
+                    <PillButton label={t("menu.clear")} keys="Del" onClick={() => commit(clearSlot(menu, selected))}>
+                      <Trash2 />
+                    </PillButton>
+                  )}
+                </div>
+              )}
+
+              <span className="pointer-events-none absolute bottom-2 left-2 rounded-md border bg-card/90 px-2 py-1 font-mono text-[11px] text-muted-foreground backdrop-blur">
+                <span className="text-foreground">{menu.id}</span> · {menu.rows * 9} · {saved ? t("pixel.saved") : t("pixel.unsaved")}
+              </span>
+              <div className="absolute right-2 bottom-2 flex items-center gap-0.5 rounded-md border bg-card/90 p-0.5 backdrop-blur [&>button]:size-6">
+                <IconButton title={t("pixel.zoomOut")} onClick={() => stepZoom(-1)}>
+                  <Minus />
+                </IconButton>
+                <span className="w-11 text-center font-mono text-[11px] text-muted-foreground">{Math.round(zoom * 100)}%</span>
+                <IconButton title={t("pixel.zoomIn")} onClick={() => stepZoom(1)}>
+                  <Plus />
+                </IconButton>
+                <IconButton title={`${t("pixel.fit")} (${formatHotkey("mod+0")})`} active={manualZoom === null} onClick={() => setManualZoom(null)}>
+                  <Maximize />
+                </IconButton>
+              </div>
             </div>
-            <div className={cn("flex min-h-0 flex-1", flow && "gap-3 p-3")}>
-            <div
-              data-tour="stage"
-              className={cn("canvas-backdrop grid min-h-0 place-items-center overflow-auto", flow ? "shrink-0 rounded-xl border p-4" : "flex-1 p-6")}
-              style={flow ? { zoom: 2 / 3 } : undefined}
-              onPointerDown={(e) => e.target === e.currentTarget && setSelected(null)}
-            >
-              <MenuCanvas
-                menu={menu}
-                background={background}
-                selected={selected}
-                shown={item?.id ?? null}
-                accent={flow}
-                onSelect={setSelected}
-                onCreate={(slot) => {
-                  commit({ ...menu, items: [...menu.items, newItem(menu, slot)] });
-                  setSelected(slot);
-                }}
-                onMove={(from, to) => commit(moveSlot(menu, from, to))}
-                onToggle={(slot) => item && commit(toggleSlot(menu, item.id, slot))}
-                onBackgroundMove={(x, y) => commit({ ...menu, backgroundX: x, backgroundY: y })}
-              />
-            </div>
-            {flow && (
+
+            {/* What clicks do, under the canvas, as a web editor's logic tab. */}
+            <div className={cn("flex min-h-0 shrink-0 flex-col", actionsOpen ? (flow ? "h-[min(22rem,48%)]" : "h-[min(15rem,36%)]") : "h-10")}>
               <FlowPanel
+                row
+                collapsed={!actionsOpen}
                 menu={menu}
                 item={item}
                 states={states}
@@ -604,8 +856,17 @@ export function MenuEditor({ project, view = "design" }: { project: ProjectInfo;
                   commit(added.menu);
                   setStateId(added.id);
                 }}
+                extra={
+                  <div className="flex shrink-0 items-center gap-1">
+                    {item && selected !== null && (
+                      <span className="hidden max-w-56 truncate text-xs text-muted-foreground xl:inline">{t("menu.actionsFor", { name: itemLabel(item), slot: selected })}</span>
+                    )}
+                    <IconButton title={actionsOpen ? t("menu.actionsHide") : t("menu.actionsShow")} onClick={() => setActionsOpen((v) => !v)}>
+                      {actionsOpen ? <ChevronDown /> : <ChevronUp />}
+                    </IconButton>
+                  </div>
+                }
               />
-            )}
             </div>
           </>
         ) : (
@@ -638,7 +899,6 @@ export function MenuEditor({ project, view = "design" }: { project: ProjectInfo;
             <ItemInspector
               key={item.id}
               item={item}
-              menus={ids.filter((id) => id !== menu.id)}
               states={states}
               onState={setStateId}
               onAddState={() => {
@@ -654,7 +914,7 @@ export function MenuEditor({ project, view = "design" }: { project: ProjectInfo;
             <>
               {selected !== null && (
                 <div className="border-b p-3">
-                  <Button className="w-full" variant="outline" onClick={() => commit({ ...menu, items: [...menu.items, newItem(menu, selected)] })}>
+                  <Button className="w-full" variant="outline" onClick={addAtSelected}>
                     <Plus data-icon="inline-start" />
                     {t("menu.itemAdd", { slot: selected })}
                   </Button>

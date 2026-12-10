@@ -13,7 +13,7 @@ import { shortId } from "@/features/assets/mc";
 import { IconButton } from "@/features/pixel/controls";
 import { cn } from "@/lib/utils";
 import { ConditionList } from "./Inspector";
-import { ACTION_KINDS, type Action, type ActionKind, type Click, type Condition, type Item, type Menu, needsValue, newCondition } from "./model";
+import { ACTION_KINDS, type Action, type ActionKind, type Click, type Condition, type Gate, type Item, type Menu, needsValue, newCondition } from "./model";
 import { NumberField } from "@/components/NumberField";
 
 const TABS = ["left", "right", "middle", "shiftLeft", "shiftRight", "states", "open", "close"] as const;
@@ -42,8 +42,15 @@ function Start() {
   );
 }
 
-/** The line from one block down to the next. */
-function Wire({ label }: { label?: string }) {
+/** The line from one block down to the next, or across to it in a row. */
+function Wire({ label, row }: { label?: string; row?: boolean }) {
+  if (row) {
+    return (
+      <span className="relative block h-px w-6 shrink-0 bg-muted-foreground/50 after:absolute after:top-1/2 after:right-0 after:size-1.5 after:-translate-y-1/2 after:rotate-45 after:border-t after:border-r after:border-muted-foreground/70 after:content-['']">
+        {label && <span className="absolute bottom-1 left-0 font-mono text-[10px] font-semibold text-orange-400">{label}</span>}
+      </span>
+    );
+  }
   return (
     <span className="relative block h-5 w-px bg-muted-foreground/50 after:absolute after:bottom-0 after:left-1/2 after:size-1.5 after:-translate-x-1/2 after:rotate-45 after:border-r after:border-b after:border-muted-foreground/70 after:content-['']">
       {label && <span className="absolute top-1/2 left-2 -translate-y-1/2 font-mono text-[10px] font-semibold text-orange-400">{label}</span>}
@@ -124,11 +131,11 @@ function ActionNode({ action, menus, onChange, onRemove }: { action: Action; men
   );
 }
 
-/** Blocks that run one after another. */
-function Chain({ actions, menus, onChange }: { actions: Action[]; menus: string[]; onChange(actions: Action[]): void }) {
+/** Blocks that run one after another: down a column, or left to right in a row. */
+function Chain({ actions, menus, onChange, row }: { actions: Action[]; menus: string[]; onChange(actions: Action[]): void; row?: boolean }) {
   const { t } = useTranslation();
   return (
-    <div className="flex flex-col items-center">
+    <div className={cn("flex items-center", row ? "flex-row" : "flex-col")}>
       {actions.map((action, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: actions are an ordered list without ids
         <Fragment key={i}>
@@ -138,7 +145,7 @@ function Chain({ actions, menus, onChange }: { actions: Action[]; menus: string[
             onChange={(change) => onChange(actions.map((a, j) => (j === i ? { ...a, ...change } : a)))}
             onRemove={() => onChange(actions.filter((_, j) => j !== i))}
           />
-          <Wire />
+          <Wire row={row} />
         </Fragment>
       ))}
       <AddBlock label={t("menu.actionAdd")} onClick={() => onChange([...actions, { type: "player", value: "" }])} />
@@ -146,47 +153,81 @@ function Chain({ actions, menus, onChange }: { actions: Action[]; menus: string[
   );
 }
 
-function ClickFlow({ item, click, menus, onChange }: { item: Item; click: Click; menus: string[]; onChange(patch: Partial<Item>): void }) {
+/** What a click checks first: a cooldown and conditions, passing on to the actions. */
+function Checks({ gate, setGate }: { gate: Gate; setGate(patch: Partial<Gate>): void }) {
+  const { t } = useTranslation();
+  return (
+    <div className={cn(NODE, "overflow-hidden")}>
+      <div className="grid gap-2 px-3 py-2">
+        <span className="font-mono text-[13px] font-semibold text-orange-400">◆ {t("menu.flowConditions")}</span>
+        {gate.cooldown > 0 ? (
+          <div className="flex items-center gap-1.5 text-xs">
+            <Timer className="size-3.5 shrink-0 text-orange-400" />
+            <span className="flex-1">{t("menu.cooldown")}</span>
+            <NumberField
+              min={1}
+              max={86400}
+              aria-label={t("menu.cooldownSeconds")}
+              className="h-7 w-20 font-mono text-xs"
+              value={gate.cooldown}
+              onCommit={(cooldown) => setGate({ cooldown })}
+            />
+            <span className="text-muted-foreground">{t("menu.seconds")}</span>
+            <IconButton title={t("menu.cooldownRemove")} className="size-7" onClick={() => setGate({ cooldown: 0 })}>
+              <Trash2 />
+            </IconButton>
+          </div>
+        ) : (
+          <Button variant="outline" size="sm" onClick={() => setGate({ cooldown: 10 })}>
+            <Timer data-icon="inline-start" />
+            {t("menu.cooldownAdd")}
+          </Button>
+        )}
+        <ConditionList conditions={gate.conditions} onChange={(conditions) => setGate({ conditions })} />
+      </div>
+      <div className="border-t border-emerald-500/30 bg-emerald-500/15 py-1 text-center font-mono text-[11px] font-semibold tracking-wider text-emerald-400">PASS ▾</div>
+    </div>
+  );
+}
+
+function ClickFlow({ item, click, menus, onChange, row }: { item: Item; click: Click; menus: string[]; onChange(patch: Partial<Item>): void; row?: boolean }) {
   const { t } = useTranslation();
   const gate = item.gates[click];
   const setGate = (patch: Partial<typeof gate>) => onChange({ gates: { ...item.gates, [click]: { ...gate, ...patch } } });
   const guarded = gate.conditions.length > 0 || gate.cooldown > 0;
+  if (row) {
+    // Left to right: start, the checks, what runs; what runs instead on the line below.
+    return (
+      <div className="grid gap-3">
+        <div className="flex items-center">
+          <Start />
+          <Wire row />
+          {guarded ? <Checks gate={gate} setGate={setGate} /> : (
+            <div className="grid gap-1.5">
+              <AddBlock label={t("menu.conditionAdd")} onClick={() => setGate({ conditions: [newCondition()] })} />
+              <AddBlock label={t("menu.cooldownAdd")} onClick={() => setGate({ cooldown: 10 })} />
+            </div>
+          )}
+          <Wire row />
+          <Chain row actions={item.actions[click]} menus={menus} onChange={(list) => onChange({ actions: { ...item.actions, [click]: list } })} />
+        </div>
+        {guarded && (
+          <div className="flex items-center pl-[7.5rem]">
+            <span className="rounded bg-orange-600 px-2 py-0.5 font-mono text-[11px] font-semibold tracking-wider text-white">DENY ▸</span>
+            <Wire row />
+            <Chain row actions={gate.deny} menus={menus} onChange={(deny) => setGate({ deny })} />
+          </div>
+        )}
+      </div>
+    );
+  }
   return (
     <div className="flex items-start">
       <div className="flex flex-col items-center">
         <Start />
         <Wire />
         {guarded ? (
-          <div className={cn(NODE, "overflow-hidden")}>
-            <div className="grid gap-2 px-3 py-2">
-              <span className="font-mono text-[13px] font-semibold text-orange-400">◆ {t("menu.flowConditions")}</span>
-              {gate.cooldown > 0 ? (
-                <div className="flex items-center gap-1.5 text-xs">
-                  <Timer className="size-3.5 shrink-0 text-orange-400" />
-                  <span className="flex-1">{t("menu.cooldown")}</span>
-                  <NumberField
-                    min={1}
-                    max={86400}
-                    aria-label={t("menu.cooldownSeconds")}
-                    className="h-7 w-20 font-mono text-xs"
-                    value={gate.cooldown}
-                    onCommit={(cooldown) => setGate({ cooldown })}
-                  />
-                  <span className="text-muted-foreground">{t("menu.seconds")}</span>
-                  <IconButton title={t("menu.cooldownRemove")} className="size-7" onClick={() => setGate({ cooldown: 0 })}>
-                    <Trash2 />
-                  </IconButton>
-                </div>
-              ) : (
-                <Button variant="outline" size="sm" onClick={() => setGate({ cooldown: 10 })}>
-                  <Timer data-icon="inline-start" />
-                  {t("menu.cooldownAdd")}
-                </Button>
-              )}
-              <ConditionList conditions={gate.conditions} onChange={(conditions) => setGate({ conditions })} />
-            </div>
-            <div className="border-t border-emerald-500/30 bg-emerald-500/15 py-1 text-center font-mono text-[11px] font-semibold tracking-wider text-emerald-400">PASS ▾</div>
-          </div>
+          <Checks gate={gate} setGate={setGate} />
         ) : (
           <div className="grid gap-1.5">
             <AddBlock label={t("menu.conditionAdd")} onClick={() => setGate({ conditions: [newCondition()] })} />
@@ -216,16 +257,16 @@ function StateIcon({ item }: { item: Item }) {
   return useHasIcon(id) ? <ItemIcon material={id} size={20} /> : <span className="size-4 rounded-sm bg-muted-foreground/40" />;
 }
 
-function StatesFlow({ states, current, onState, onAddState }: { states: Item[]; current: string; onState(id: string): void; onAddState(): void }) {
+function StatesFlow({ states, current, onState, onAddState, row }: { states: Item[]; current: string; onState(id: string): void; onAddState(): void; row?: boolean }) {
   const { t } = useTranslation();
   const describe = (c: Condition) =>
     `${c.negate ? `${t("menu.not")} ` : ""}${t(`menu.conditions.${c.type}`)}: ${c.value}${c.type === "placeholder" ? ` ${t(`menu.compares.${c.compare}`)} ${c.other}` : ""}`;
   return (
-    <div className="flex flex-col items-center">
+    <div className={cn("flex items-center", row ? "flex-row" : "flex-col")}>
       <Start />
       {states.map((state, i) => (
         <Fragment key={state.id}>
-          <Wire label={i > 0 ? "DENY" : undefined} />
+          <Wire row={row} label={i > 0 ? "DENY" : undefined} />
           <button
             type="button"
             aria-pressed={state.id === current}
@@ -256,7 +297,7 @@ function StatesFlow({ states, current, onState, onAddState }: { states: Item[]; 
           </button>
         </Fragment>
       ))}
-      <Wire />
+      <Wire row={row} />
       <AddBlock label={t("menu.stateAdd")} onClick={onAddState} />
     </div>
   );
@@ -271,7 +312,16 @@ export function FlowPanel({
   onMenu,
   onState,
   onAddState,
+  row,
+  collapsed,
+  extra,
 }: {
+  /** Laid out left to right, for the strip under the canvas. */
+  row?: boolean;
+  /** Only the tabs are shown. */
+  collapsed?: boolean;
+  /** Shown at the end of the tab bar. */
+  extra?: React.ReactNode;
   menu: Menu;
   /** The item whose scenario is shown; nothing is selected when absent. */
   item: Item | undefined;
@@ -289,8 +339,9 @@ export function FlowPanel({
   const count = (id: Tab) => (id === "open" ? menu.onOpen.length : id === "close" ? menu.onClose.length : !item ? 0 : id === "states" ? (states.length > 1 ? states.length : 0) : item.actions[id].length);
 
   return (
-    <section data-tour="flow" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border bg-card/60">
-      <div role="tablist" className="flex shrink-0 gap-0.5 overflow-x-auto border-b px-2 [scrollbar-width:none]">
+    <section data-tour="flow" className={cn("flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card/60", row ? "border-t" : "rounded-xl border")}>
+      <div className={cn("flex shrink-0 items-center gap-2 px-2", !collapsed && "border-b")}>
+      <div role="tablist" className="flex min-w-0 flex-1 gap-0.5 overflow-x-auto [scrollbar-width:none]">
         {TABS.map((id) => (
           <button
             key={id}
@@ -310,13 +361,17 @@ export function FlowPanel({
           </button>
         ))}
       </div>
-      <div className="canvas-backdrop min-h-0 flex-1 overflow-auto p-6">
-        <div className="mx-auto w-max">
+      {extra}
+      </div>
+      {!collapsed && (
+      <div className={cn("canvas-backdrop min-h-0 flex-1 overflow-auto", row ? "p-4" : "p-6")}>
+        <div className={cn("w-max", !row && "mx-auto")}>
           {tab === "open" || tab === "close" ? (
-            <div className="flex flex-col items-center">
+            <div className={cn("flex items-center", row ? "flex-row" : "flex-col")}>
               <Start />
-              <Wire />
+              <Wire row={row} />
               <Chain
+                row={row}
                 actions={tab === "open" ? menu.onOpen : menu.onClose}
                 menus={menus}
                 onChange={(list) => onMenu(tab === "open" ? { onOpen: list } : { onClose: list })}
@@ -325,12 +380,13 @@ export function FlowPanel({
           ) : !item ? (
             <p className="max-w-64 rounded-xl border bg-card/90 p-5 text-center text-sm text-muted-foreground">{t("menu.flowPick")}</p>
           ) : tab === "states" ? (
-            <StatesFlow states={states} current={item.id} onState={onState} onAddState={onAddState} />
+            <StatesFlow row={row} states={states} current={item.id} onState={onState} onAddState={onAddState} />
           ) : (
-            <ClickFlow item={item} click={tab} menus={menus} onChange={onItem} />
+            <ClickFlow row={row} item={item} click={tab} menus={menus} onChange={onItem} />
           )}
         </div>
       </div>
+      )}
     </section>
   );
 }

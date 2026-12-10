@@ -40,15 +40,17 @@ export const TOURS: Record<string, Step[]> = {
   ],
   pixel: PIXEL,
   menus: [
+    { id: "menuTabs", target: "menuTabs", side: "bottom" },
     { id: "menuList", target: "list", side: "right" },
     { id: "menuSlots", target: "stage", side: "center" },
     { id: "menuInspector", target: "inspector", side: "left" },
+    { id: "menuActions", target: "flow", side: "top" },
     { id: "menuPlay", target: "play", side: "bottom" },
     { id: "menuExport", target: "export", side: "bottom" },
   ],
   flows: [
-    { id: "flowSlots", target: "stage", side: "right" },
-    { id: "flowPanel", target: "flow", side: "left" },
+    { id: "flowSlots", target: "stage", side: "center" },
+    { id: "flowPanel", target: "flow", side: "top" },
     { id: "flowPlay", target: "play", side: "bottom" },
   ],
   hud: [

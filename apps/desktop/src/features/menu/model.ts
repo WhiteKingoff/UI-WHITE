@@ -91,11 +91,38 @@ export function newMenu(id: string, title: string): Menu {
   return { schemaVersion: 1, id, title, command: id, rows: 3, background: null, backgroundX: 0, backgroundY: 0, items: [], onOpen: [], onClose: [] };
 }
 
-export function newItem(menu: Menu, slot: number, material = "minecraft:stone"): Item {
+function freeId(menu: Menu): string {
   let n = menu.items.length + 1;
   while (menu.items.some((i) => i.id === `item_${n}`)) n++;
-  return { id: `item_${n}`, slots: [slot], material, amount: 1, name: "", lore: [], modelData: null, glow: false, head: "", actions: emptyActions(), priority: 0, view: [], gates: emptyGates(), update: false };
+  return `item_${n}`;
 }
+
+export function newItem(menu: Menu, slot: number, material = "minecraft:stone"): Item {
+  return { id: freeId(menu), slots: [slot], material, amount: 1, name: "", lore: [], modelData: null, glow: false, head: "", actions: emptyActions(), priority: 0, view: [], gates: emptyGates(), update: false };
+}
+
+/**
+ * Puts a copy of `item` (from this menu or another) in `slot`, replacing what
+ * was there: the copy keeps its look and clicks but gets its own id.
+ */
+export function pasteItem(menu: Menu, slot: number, item: Item): Menu {
+  const cleared = clearSlot(menu, slot);
+  const copy: Item = { ...structuredClone(item), id: freeId(cleared), slots: [slot], priority: 0 };
+  return { ...cleared, items: [...cleared.items, copy] };
+}
+
+/** The first empty slot after `from`, wrapping round; null when the menu is full. */
+export function nextFreeSlot(menu: Menu, from: number): number | null {
+  const size = menu.rows * COLUMNS;
+  for (let step = 1; step <= size; step++) {
+    const slot = (((from + step) % size) + size) % size;
+    if (itemsAt(menu, slot).length === 0) return slot;
+  }
+  return null;
+}
+
+/** Colour codes taken out, for showing a name as plain text. */
+export const plainText = (text: string) => text.replace(/[&§](#[0-9a-fA-F]{6}|[0-9a-fk-orA-FK-OR])/g, "").replace(/<[^>]+>/g, "").trim();
 
 /** Fills in anything missing so files from older or hand-edited sources still open. */
 export function normalizeMenu(raw: Partial<Menu>, id: string): Menu {

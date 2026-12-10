@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, ChevronDown, Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,13 +11,9 @@ import { GlyphPalette, insertGlyph, PackField } from "@/features/assets/pack";
 import { IconButton, PanelTitle } from "@/features/pixel/controls";
 import { cn } from "@/lib/utils";
 import { ItemTooltip } from "./mctext";
+import { insertAt, PlaceholderButton } from "./placeholders";
 import { NumberField } from "@/components/NumberField";
 import {
-  ACTION_KINDS,
-  type Action,
-  type ActionKind,
-  CLICKS,
-  type Click,
   COMMON_MATERIALS,
   COMPARES,
   type Compare,
@@ -26,7 +22,6 @@ import {
   type ConditionKind,
   type Item,
   type Menu,
-  needsValue,
   newCondition,
 } from "./model";
 
@@ -122,68 +117,6 @@ export function MenuSettings({
   );
 }
 
-function ActionList({ actions, menus, onChange }: { actions: Action[]; menus: string[]; onChange(actions: Action[]): void }) {
-  const { t } = useTranslation();
-  const patch = (index: number, change: Partial<Action>) => onChange(actions.map((a, i) => (i === index ? { ...a, ...change } : a)));
-  return (
-    <div className="grid gap-1.5">
-      {actions.map((action, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: actions are an ordered list without ids
-        <div key={i} className="grid grid-cols-[minmax(0,1fr)_auto] gap-1">
-          <select
-            aria-label={t("menu.actionType")}
-            className={selectClass}
-            value={action.type}
-            onChange={(e) => {
-              const type = e.target.value as ActionKind;
-              patch(i, { type, value: needsValue(type) ? action.value : "" });
-            }}
-          >
-            {ACTION_KINDS.map((kind) => (
-              <option key={kind} value={kind}>
-                {t(`menu.actions.${kind}`)}
-              </option>
-            ))}
-          </select>
-          <IconButton title={t("menu.actionRemove")} className="size-8" onClick={() => onChange(actions.filter((_, j) => j !== i))}>
-            <Trash2 />
-          </IconButton>
-          {needsValue(action.type) &&
-            (action.type === "openMenu" ? (
-              <select
-                aria-label={t("menu.actions.openMenu")}
-                className={cn(selectClass, "col-span-2", !action.value && "border-destructive")}
-                value={action.value}
-                onChange={(e) => patch(i, { value: e.target.value })}
-              >
-                <option value="">—</option>
-                {[...new Set([...menus, ...(action.value ? [action.value] : [])])].map((id) => (
-                  <option key={id} value={id}>
-                    {id}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <Input
-                aria-label={t(`menu.actions.${action.type}`)}
-                aria-invalid={!action.value.trim()}
-                className="col-span-2 font-mono text-xs"
-                spellCheck={false}
-                placeholder={t(`menu.actionPlaceholder.${action.type}`)}
-                value={action.value}
-                onChange={(e) => patch(i, { value: e.target.value })}
-              />
-            ))}
-        </div>
-      ))}
-      <Button variant="outline" size="sm" onClick={() => onChange([...actions, { type: "player", value: "" }])}>
-        <Plus data-icon="inline-start" />
-        {t("menu.actionAdd")}
-      </Button>
-    </div>
-  );
-}
-
 export function ConditionList({ conditions, onChange }: { conditions: Condition[]; onChange(conditions: Condition[]): void }) {
   const { t } = useTranslation();
   const patch = (index: number, change: Partial<Condition>) => onChange(conditions.map((c, i) => (i === index ? { ...c, ...change } : c)));
@@ -254,7 +187,6 @@ export function ConditionList({ conditions, onChange }: { conditions: Condition[
 
 export function ItemInspector({
   item,
-  menus,
   states,
   onChange,
   onDelete,
@@ -268,16 +200,24 @@ export function ItemInspector({
   onState(id: string): void;
   onAddState(): void;
   onMoveState(step: -1 | 1, toEnd: boolean): void;
-  /** Ids of the other menus in the project, for "open menu" actions. */
-  menus: string[];
   onChange(patch: Partial<Item>): void;
   onDelete(): void;
 }) {
   const { t } = useTranslation();
-  const [click, setClick] = useState<Click>("left");
-  const gate = item.gates[click];
-  const setGate = (patch: Partial<typeof gate>) => onChange({ gates: { ...item.gates, [click]: { ...gate, ...patch } } });
   const [picking, setPicking] = useState(false);
+  const nameRef = useRef<HTMLInputElement>(null);
+  const loreRef = useRef<HTMLTextAreaElement>(null);
+  /** Inserts a placeholder where the caret was in the field, then puts the caret after it. */
+  const insert = (field: HTMLInputElement | HTMLTextAreaElement | null, value: string, placeholder: string, apply: (next: string) => void) => {
+    const at = field?.selectionStart ?? null;
+    apply(insertAt(value, placeholder, at));
+    requestAnimationFrame(() => {
+      if (!field) return;
+      field.focus();
+      const caret = (at ?? value.length) + placeholder.length;
+      field.setSelectionRange(caret, caret);
+    });
+  };
   const hasIcon = useHasIcon(item.material);
   const isHead = item.material.replace(/^minecraft:/, "") === "player_head";
 
@@ -385,18 +325,31 @@ export function ItemInspector({
           </Field>
         )}
 
-        <Field label={t("menu.name")}>
-          <Input className="font-mono text-xs" spellCheck={false} value={item.name} onChange={(e) => onChange({ name: e.target.value })} />
-        </Field>
-        <Field label={t("menu.lore")} hint={t("menu.colorHint")}>
+        <div className="grid gap-1">
+          <div className="flex items-center justify-between">
+            <span className="text-xs text-muted-foreground">{t("menu.name")}</span>
+            <PlaceholderButton onPick={(p) => insert(nameRef.current, item.name, p, (name) => onChange({ name }))} />
+          </div>
+          <Input ref={nameRef} aria-label={t("menu.name")} className="font-mono text-xs" spellCheck={false} value={item.name} onChange={(e) => onChange({ name: e.target.value })} />
+        </div>
+        <div className="grid gap-1">
+          <div className="flex items-center justify-between">
+            <span className="text-xs text-muted-foreground">{t("menu.lore")}</span>
+            <PlaceholderButton
+              onPick={(p) => insert(loreRef.current, item.lore.join("\n"), p, (text) => onChange({ lore: text === "" ? [] : text.split("\n") }))}
+            />
+          </div>
           <Textarea
+            ref={loreRef}
+            aria-label={t("menu.lore")}
             className="font-mono text-xs"
             rows={4}
             spellCheck={false}
             value={item.lore.join("\n")}
             onChange={(e) => onChange({ lore: e.target.value === "" ? [] : e.target.value.split("\n") })}
           />
-        </Field>
+          <span className="text-[11px] leading-snug text-muted-foreground/80">{t("menu.colorHint")}</span>
+        </div>
 
         <div className="grid grid-cols-2 items-end gap-2">
           <Field label={t("menu.modelData")}>
@@ -432,42 +385,6 @@ export function ItemInspector({
         </label>
       </div>
 
-      <PanelTitle>{t("menu.clicks")}</PanelTitle>
-      {/* The click picked here also decides whose conditions are shown below. */}
-      <div className="grid gap-2 p-3">
-        <div className="flex flex-wrap gap-1">
-          {CLICKS.map((c) => (
-            <button
-              key={c}
-              type="button"
-              aria-pressed={c === click}
-              onClick={() => setClick(c)}
-              className={cn(
-                "h-7 rounded-md px-2 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                c === click ? "bg-primary/20 text-foreground ring-1 ring-primary/60" : "text-muted-foreground hover:bg-muted hover:text-foreground",
-              )}
-            >
-              {t(`menu.click.${c}`)}
-              {item.actions[c].length > 0 && <span className="ml-1 font-mono opacity-70">{item.actions[c].length}</span>}
-            </button>
-          ))}
-        </div>
-        <ActionList actions={item.actions[click]} menus={menus} onChange={(list) => onChange({ actions: { ...item.actions, [click]: list } })} />
-      </div>
-
-      <PanelTitle>
-        {t("menu.clickConditions")} · {t(`menu.click.${click}`)}
-      </PanelTitle>
-      <div className="grid gap-2 p-3">
-        <ConditionList conditions={gate.conditions} onChange={(conditions) => setGate({ conditions })} />
-        <span className="text-[11px] leading-snug text-muted-foreground/80">{t("menu.clickConditionsHint")}</span>
-        {gate.conditions.length > 0 && (
-          <>
-            <span className="text-xs text-muted-foreground">{t("menu.deny")}</span>
-            <ActionList actions={gate.deny} menus={menus} onChange={(deny) => setGate({ deny })} />
-          </>
-        )}
-      </div>
     </section>
   );
 }

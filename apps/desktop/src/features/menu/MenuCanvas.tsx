@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { ItemIcon, useHasIcon } from "@/features/assets/ItemIcon";
 import { shortId } from "@/features/assets/mc";
 import { stripGlyphs, useTitleArt } from "@/features/assets/pack";
@@ -68,7 +69,10 @@ export function MenuCanvas({
   onToggle,
   onBackgroundMove,
   play,
+  zoom = 1,
 }: {
+  /** How much the canvas is scaled on screen, so a drag moves the background by the right amount. */
+  zoom?: number;
   menu: Menu;
   /** Object URL of the background texture, if one is set and loaded. */
   background: string | null;
@@ -87,6 +91,7 @@ export function MenuCanvas({
   /** Playing instead of editing: slots take clicks the way the game does, nothing can be moved. */
   play?: { onClick(slot: number, click: Click): void; onHover(slot: number | null): void };
 }) {
+  const { t } = useTranslation();
   const [dragOver, setDragOver] = useState<number | null>(null);
   const [backgroundSize, setBackgroundSize] = useState<{ width: number; height: number } | null>(null);
   // Alt+drag in progress: where it started and how far the background has moved.
@@ -123,7 +128,7 @@ export function MenuCanvas({
         e.currentTarget.setPointerCapture(e.pointerId);
         setDrag({ x0: e.clientX, y0: e.clientY, dx: 0, dy: 0 });
       }}
-      onPointerMove={(e) => drag && setDrag({ ...drag, dx: Math.round((e.clientX - drag.x0) / SCALE), dy: Math.round((e.clientY - drag.y0) / SCALE) })}
+      onPointerMove={(e) => drag && setDrag({ ...drag, dx: Math.round((e.clientX - drag.x0) / (SCALE * zoom)), dy: Math.round((e.clientY - drag.y0) / (SCALE * zoom)) })}
       onPointerUp={() => {
         if (!drag) return;
         if (drag.dx || drag.dy) onBackgroundMove?.(bgX, bgY);
@@ -173,7 +178,7 @@ export function MenuCanvas({
             type="button"
             draggable={!play && !!item}
             aria-label={`${slot}${item ? ` · ${shortId(item.material)}` : ""}`}
-            title={play ? undefined : item ? `${shortId(item.material)} · ${slot}` : String(slot)}
+            title={play ? undefined : item ? `${shortId(item.material)} · ${slot}` : `${slot} · ${t("menu.slotEmptyHint")}`}
             className={cn(
               "group absolute outline-none",
               play && "cursor-default",
@@ -224,6 +229,18 @@ export function MenuCanvas({
             {item && (
               <span className="pointer-events-none absolute" style={{ inset: px(1) }}>
                 <ItemTile item={item} />
+              </span>
+            )}
+            {/* An empty slot says it can take an item: a "+" on hover, and on the selected one. */}
+            {!play && !item && (
+              <span
+                className={cn(
+                  "pointer-events-none absolute inset-0 grid place-items-center font-mono text-[28px] leading-none font-bold text-white opacity-0 group-hover:opacity-60",
+                  slot === selected && "opacity-80",
+                )}
+                style={{ textShadow: "2px 2px 0 rgb(0 0 0 / 0.5)" }}
+              >
+                +
               </span>
             )}
             {/* The game's hover highlight: a white wash over the slot, item included. */}
