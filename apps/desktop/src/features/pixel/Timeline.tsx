@@ -139,7 +139,7 @@ export function Timeline({ onImportLayer }: { onImportLayer(): void }) {
   const rows = doc.layers.map((l, index) => ({ l, index })).reverse();
 
   return (
-    <div className="flex max-h-[16rem] shrink-0 flex-col border-t bg-card/60">
+    <div data-tour="timeline" className="flex max-h-[16rem] shrink-0 flex-col border-t bg-card/60">
       <div className="flex h-9 shrink-0 items-center gap-0.5 overflow-x-auto border-b px-1.5 [scrollbar-width:none]">
         <IconButton title={`${playing ? t("pixel.frames.pause") : t("pixel.frames.play")} (Enter)`} disabled={count < 2} onClick={() => setPlaying((p) => !p)}>
           {playing ? <Pause /> : <Play />}
@@ -182,7 +182,7 @@ export function Timeline({ onImportLayer }: { onImportLayer(): void }) {
             onCommit={(ms) => editor.act((d) => d.setFrameDuration(frame, ms))}
             className="h-6 w-16 rounded border bg-background px-1 font-mono text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
-          {t("pixel.frames.ms", { ticks })}
+          <span className="hidden xl:inline">{t("pixel.frames.ms", { ticks })}</span>
         </label>
 
         <span className="flex-1" />

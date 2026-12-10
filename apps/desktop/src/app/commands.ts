@@ -109,6 +109,12 @@ export function useCommands(): Command[] {
         run: () => app().openPresets(MODE_PRESETS[app().mode]),
       });
       list.push({
+        id: "tour.start",
+        group: "project",
+        title: t("tour.command"),
+        run: () => app().setTourOpen(true),
+      });
+      list.push({
         id: "history.open",
         group: "project",
         title: t("history.title"),

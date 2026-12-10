@@ -84,6 +84,11 @@ interface AppState {
   /** Opens the new-project dialog, optionally with a quick start to apply afterwards. */
   startNewProject(intent?: StartIntent | null): void;
   setRestoring(restoring: boolean): void;
+  /** The first-run walk around the workspace has been seen (or skipped). Remembered. */
+  tourDone: boolean;
+  tourOpen: boolean;
+  setTourOpen(open: boolean): void;
+  finishTour(): void;
 }
 
 export const useApp = create<AppState>()(
@@ -106,6 +111,8 @@ export const useApp = create<AppState>()(
       historyOpen: false,
       startIntent: null,
       restoring: false,
+      tourDone: false,
+      tourOpen: false,
 
       setTheme: (theme) => set({ theme }),
       setLocale: (locale) => set({ locale }),
@@ -124,10 +131,12 @@ export const useApp = create<AppState>()(
       setHistoryOpen: (historyOpen) => set({ historyOpen }),
       startNewProject: (intent) => set({ newProjectOpen: true, startIntent: intent ?? null }),
       setRestoring: (restoring) => set({ restoring }),
+      setTourOpen: (tourOpen) => set({ tourOpen }),
+      finishTour: () => set({ tourOpen: false, tourDone: true }),
     }),
     {
       name: "ui-white.prefs",
-      partialize: ({ theme, locale }) => ({ theme, locale }),
+      partialize: ({ theme, locale, tourDone }) => ({ theme, locale, tourDone }),
     },
   ),
 );

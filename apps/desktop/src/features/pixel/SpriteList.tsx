@@ -67,7 +67,7 @@ export function SpriteList({
   }, [confirm]);
 
   return (
-    <aside className="flex min-h-0 flex-col border-r">
+    <aside data-tour="sprites" className="flex min-h-0 flex-col border-r">
       <PanelTitle
         actions={
           <>

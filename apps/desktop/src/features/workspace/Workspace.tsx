@@ -21,6 +21,7 @@ import { MenuEditor } from "@/features/menu/MenuEditor";
 import { PixelEditor } from "@/features/pixel/PixelEditor";
 import type { ProjectInfo } from "@/lib/ipc";
 import { cn } from "@/lib/utils";
+import { Tour, useFirstRunTour } from "@/app/Tour";
 
 const MODE_ICONS: Record<Mode, typeof Library> = {
   textures: ImageIcon,
@@ -38,7 +39,7 @@ function ModeTabs() {
   const mode = useApp((s) => s.mode);
   const setMode = useApp((s) => s.setMode);
   return (
-    <nav className="flex shrink-0 items-center gap-0.5 rounded-lg bg-muted p-0.5" aria-label={t("workspace.modes")}>
+    <nav data-tour="modes" className="flex shrink-0 items-center gap-0.5 rounded-lg bg-muted p-0.5" aria-label={t("workspace.modes")}>
       {MODES.map((m, i) => {
         const Icon = MODE_ICONS[m];
         return (
@@ -101,6 +102,7 @@ export function Workspace({ project }: { project: ProjectInfo }) {
   const openPresets = useApp((s) => s.openPresets);
   // Installing a pack changes files under the editors: they start over when it does.
   const revision = useApp((s) => s.assetsRevision);
+  useFirstRunTour();
   const { manifest } = project;
   const codepoint = `U+${manifest.codepointStart.toString(16).toUpperCase().padStart(4, "0")}`;
 
@@ -127,7 +129,7 @@ export function Workspace({ project }: { project: ProjectInfo }) {
             <span className="hidden 2xl:inline">{t("library.open")}</span>
           </Button>
         )}
-        <Button variant="ghost" size="sm" className="text-muted-foreground" title={`${t("presets.title")} (${formatHotkey("mod+shift+p")})`} aria-label={t("presets.title")} onClick={() => openPresets(MODE_PRESETS[mode])}>
+        <Button data-tour="presets" variant="ghost" size="sm" className="text-muted-foreground" title={`${t("presets.title")} (${formatHotkey("mod+shift+p")})`} aria-label={t("presets.title")} onClick={() => openPresets(MODE_PRESETS[mode])}>
           <Sparkles data-icon="inline-start" />
           <span className="hidden 2xl:inline">{t("presets.button")}</span>
         </Button>
@@ -141,11 +143,11 @@ export function Workspace({ project }: { project: ProjectInfo }) {
         >
           <History />
         </Button>
-        <Button size="sm" title={`${t("deploy.title")} (${formatHotkey("mod+shift+u")})`} aria-label={t("deploy.title")} onClick={() => setDeployOpen(true)}>
+        <Button data-tour="deploy" size="sm" title={`${t("deploy.title")} (${formatHotkey("mod+shift+u")})`} aria-label={t("deploy.title")} onClick={() => setDeployOpen(true)}>
           <Upload data-icon="inline-start" />
           <span className="hidden lg:inline">{t("deploy.button")}</span>
         </Button>
-        <Button variant="outline" size="sm" className="text-muted-foreground" title={`${t("workspace.search")} (${formatHotkey("mod+k")})`} aria-label={t("workspace.search")} onClick={() => setPaletteOpen(true)}>
+        <Button data-tour="search" variant="outline" size="sm" className="text-muted-foreground" title={`${t("workspace.search")} (${formatHotkey("mod+k")})`} aria-label={t("workspace.search")} onClick={() => setPaletteOpen(true)}>
           <Search data-icon="inline-start" />
           <span className="hidden 2xl:inline">{t("workspace.search")}</span>
           <kbd className="ml-1 font-mono text-[11px] opacity-70">{formatHotkey("mod+k")}</kbd>
@@ -191,6 +193,7 @@ export function Workspace({ project }: { project: ProjectInfo }) {
       <DeployDialog key={project.path} project={project} />
       <PresetsDialog project={project} />
       <HistoryDialog key={`history|${project.path}`} project={project} />
+      <Tour />
 
       <footer className="flex h-7 items-center gap-3 border-t px-3 font-mono text-[11px] text-muted-foreground">
         <span>MC {manifest.mcVersion}</span>

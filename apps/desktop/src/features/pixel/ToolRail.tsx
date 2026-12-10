@@ -32,7 +32,7 @@ export function ToolRail() {
   const tool = usePixel((s) => s.tool);
   const set = usePixel((s) => s.set);
   return (
-    <aside className="flex flex-col items-center gap-1 overflow-y-auto border-r py-2 [scrollbar-width:none]" aria-label={t("workspace.tools")}>
+    <aside data-tour="tools" className="flex flex-col items-center gap-1 overflow-y-auto border-r py-2 [scrollbar-width:none]" aria-label={t("workspace.tools")}>
       {GROUPS.map((group, i) => (
         <Fragment key={group[0]}>
           {i > 0 && <span className="my-0.5 h-px w-5 bg-border" />}

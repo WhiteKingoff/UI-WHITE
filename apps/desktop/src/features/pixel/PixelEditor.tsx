@@ -85,6 +85,26 @@ function StatusStrip({ project, kind, name }: { project: ProjectInfo; kind: Spri
   );
 }
 
+/**
+ * What the current tool does with the mouse buttons and modifier keys, in the
+ * corner of the canvas: the things Aseprite users know and newcomers don't.
+ */
+function ToolHint() {
+  const { t } = useTranslation();
+  const tool = usePixel((s) => s.tool);
+  return (
+    <div
+      data-tool-hint
+      className="pointer-events-none absolute top-2 left-2 flex max-w-[calc(100%-1rem)] items-center gap-2 rounded-md border bg-card/80 px-2 py-1 text-[11px] text-muted-foreground backdrop-blur"
+    >
+      <span className="shrink-0 font-medium text-foreground">
+        {t(`pixel.tools.${tool}`)} <kbd className="font-mono opacity-70">{TOOL_KEYS[tool]}</kbd>
+      </span>
+      <span className="truncate">{t(`pixel.toolHints.${tool}`)}</span>
+    </div>
+  );
+}
+
 /** Zoom controls in the corner of the canvas. */
 function ZoomStrip({ editor }: { editor: Editor }) {
   const { t } = useTranslation();
@@ -615,6 +635,7 @@ export function PixelEditor({ project, kind }: { project: ProjectInfo; kind: Spr
                 <OnionSkin editor={editor} />
                 <SelectionOverlay editor={editor} />
                 <TextOverlay editor={editor} />
+                {!panelsHidden && <ToolHint />}
                 <StatusStrip project={project} kind={kind} name={editor.name} />
                 <ZoomStrip editor={editor} />
                 {panelsHidden && (
@@ -655,7 +676,7 @@ export function PixelEditor({ project, kind }: { project: ProjectInfo; kind: Spr
         </div>
 
         {!panelsHidden && (
-        <aside className="flex min-h-0 flex-col overflow-y-auto border-l">
+        <aside data-tour="colors" className="flex min-h-0 flex-col overflow-y-auto border-l">
           <ColorPanel />
           <PalettePanel onChange={savePalettes} />
         </aside>

@@ -359,7 +359,7 @@ impl Document {
             let name: String = name.trim().chars().take(64).collect();
             doc.layers.push(Layer {
                 id,
-                name: if name.is_empty() { format!("Layer {id}") } else { name },
+                name: if name.is_empty() { crate::layer_name(id) } else { name },
                 visible,
                 locked: false,
                 opacity,

@@ -1,4 +1,4 @@
-import { Circle, Clipboard, Download, SquareDashedBottom, FlipHorizontal, FlipHorizontal2, FlipVertical, FlipVertical2, Grid3x3, Maximize2, MessageSquareText, Redo2, RotateCcw, RotateCw, Square, SquareDashed, Undo2 } from "lucide-react";
+import { Circle, Clipboard, Grip, Link2, LockKeyhole, PaintBucket, Scan, Spline, Download, SquareDashedBottom, FlipHorizontal, FlipHorizontal2, FlipVertical, FlipVertical2, Grid3x3, Maximize2, MessageSquareText, Redo2, RotateCcw, RotateCw, Square, SquareDashed, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatHotkey } from "@/app/commands";
@@ -11,17 +11,23 @@ import { TURN } from "./engine";
 import { isSelectTool, TEXT_FONTS, usePixel } from "./store";
 import { NumberField } from "@/components/NumberField";
 
-/** A labelled on/off switch. */
-function Switch({ checked, onChange, children }: { checked: boolean; onChange(checked: boolean): void; children: React.ReactNode }) {
+/**
+ * A labelled on/off switch. Narrow windows show its icon instead of the words;
+ * the words stay in the tooltip and for screen readers.
+ */
+function Switch({ checked, onChange, label, icon }: { checked: boolean; onChange(checked: boolean): void; label: string; icon: React.ReactNode }) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={checked}
+      aria-label={label}
+      title={label}
       onClick={() => onChange(!checked)}
-      className="flex h-7 shrink-0 items-center gap-2 rounded-md px-1 text-xs whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+      className="flex h-7 shrink-0 items-center gap-2 rounded-md px-1 text-xs whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-3.5"
     >
-      {children}
+      <span className="xl:hidden">{icon}</span>
+      <span className="hidden xl:inline">{label}</span>
       <span className={cn("relative h-4 w-7 rounded-full transition-colors", checked ? "bg-primary" : "bg-muted-foreground/30")}>
         <span className={cn("absolute top-0.5 size-3 rounded-full bg-white shadow-sm transition-[left]", checked ? "left-3.5" : "left-0.5")} />
       </span>
@@ -93,7 +99,7 @@ export function OptionsBar({
       {brush && (
         <>
           <Label>{t("pixel.size")}</Label>
-          <Track label={t("pixel.size")} className="w-12 shrink-0" value={s.size} min={1} max={32} onChange={s.setSize} />
+          <Track label={t("pixel.size")} className="hidden w-12 shrink-0 xl:flex" value={s.size} min={1} max={32} onChange={s.setSize} />
           <NumberBox label={t("pixel.size")} value={s.size} unit="px" max={64} onChange={(v) => s.setSize(v)} />
           <div className={pairClass}>
             <IconButton title={t("pixel.brushSquare")} active={!s.round} onClick={() => s.set({ round: false })}>
@@ -133,9 +139,7 @@ export function OptionsBar({
             <SquareDashedBottom className="size-3.5" />
             {t("pixel.outline")}
           </button>
-          <Switch checked={s.outlineCorners} onChange={(outlineCorners) => s.set({ outlineCorners })}>
-            {t("pixel.outlineCorners")}
-          </Switch>
+          <Switch checked={s.outlineCorners} onChange={(outlineCorners) => s.set({ outlineCorners })} label={t("pixel.outlineCorners")} icon={<Scan />} />
           <Divider />
         </>
       )}
@@ -160,7 +164,7 @@ export function OptionsBar({
       )}
 
       <Label>{t("pixel.alpha")}</Label>
-      <Track label={t("pixel.opacity")} className="w-12 shrink-0" value={alphaOf(s.primary)} max={255} onChange={(a) => s.set({ primary: withAlpha(s.primary, a) })} />
+      <Track label={t("pixel.opacity")} className="hidden w-12 shrink-0 xl:flex" value={alphaOf(s.primary)} max={255} onChange={(a) => s.set({ primary: withAlpha(s.primary, a) })} />
       <NumberBox
         label={t("pixel.opacity")}
         value={opacity}
@@ -186,32 +190,19 @@ export function OptionsBar({
 
       {(paints || selecting || s.tool === "fill" || s.tool === "shade") && <Divider />}
       {paints && (
-        <Switch checked={s.alphaLock} onChange={(alphaLock) => s.set({ alphaLock })}>
-          {t("pixel.alphaLock")}
-        </Switch>
+        <Switch checked={s.alphaLock} onChange={(alphaLock) => s.set({ alphaLock })} label={t("pixel.alphaLock")} icon={<LockKeyhole />} />
       )}
       {s.tool === "gradient" && (
-        <Switch checked={s.gradientDither} onChange={(gradientDither) => s.set({ gradientDither })}>
-          {t("pixel.gradientDither")}
-        </Switch>
-      )}
-      {(s.tool === "shade" || s.tool === "gradient") && (
-        <span className="hidden shrink-0 text-[11px] whitespace-nowrap text-muted-foreground/80 2xl:inline">{t(`pixel.${s.tool}Hint`)}</span>
+        <Switch checked={s.gradientDither} onChange={(gradientDither) => s.set({ gradientDither })} label={t("pixel.gradientDither")} icon={<Grip />} />
       )}
       {freehand && (
-        <Switch checked={s.pixelPerfect} onChange={(pixelPerfect) => s.set({ pixelPerfect })}>
-          {t("pixel.pixelPerfect")}
-        </Switch>
+        <Switch checked={s.pixelPerfect} onChange={(pixelPerfect) => s.set({ pixelPerfect })} label={t("pixel.pixelPerfect")} icon={<Spline />} />
       )}
       {box && (
-        <Switch checked={s.filled} onChange={(filled) => s.set({ filled })}>
-          {t("pixel.filled")}
-        </Switch>
+        <Switch checked={s.filled} onChange={(filled) => s.set({ filled })} label={t("pixel.filled")} icon={<PaintBucket />} />
       )}
       {(s.tool === "fill" || s.tool === "wand") && (
-        <Switch checked={s.contiguous} onChange={(contiguous) => s.set({ contiguous })}>
-          {t("pixel.contiguous")}
-        </Switch>
+        <Switch checked={s.contiguous} onChange={(contiguous) => s.set({ contiguous })} label={t("pixel.contiguous")} icon={<Link2 />} />
       )}
       {s.selection && (
         <button
@@ -224,8 +215,6 @@ export function OptionsBar({
           {t("pixel.deselect")}
         </button>
       )}
-      {/* Long hints only where there is room; the tool's tooltip says the same. */}
-      {selecting && <span className="hidden shrink-0 text-[11px] whitespace-nowrap text-muted-foreground/80 2xl:inline">{t("pixel.selectHint")}</span>}
 
       </div>
 

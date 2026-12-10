@@ -70,6 +70,7 @@ interface Wasm {
   nx_layer_set_locked(id: number, index: number, v: number): number;
   nx_layer_set_opacity(id: number, index: number, v: number): number;
   nx_layer_set_name(id: number, index: number, ptr: number, len: number): number;
+  nx_set_layer_words(ptr: number, len: number): number;
   nx_layer_import_png(id: number, namePtr: number, nameLen: number, ptr: number, len: number, x: number, y: number): number;
   nx_export(target: number, ptr: number, len: number): number;
   nx_import_deluxemenus(ptr: number, len: number): number;
@@ -98,8 +99,20 @@ let loading: Promise<void> | null = null;
 export function loadEngine(): Promise<void> {
   loading ??= WebAssembly.instantiateStreaming(fetch(wasmUrl), {}).then((result) => {
     wasm = result.instance.exports as unknown as Wasm;
+    applyLayerWords();
   });
   return loading;
+}
+
+/** How the engine names new layers and copies, in the UI's language: `"Слой {}"`, `"{} (копия)"`. */
+let layerWords: [string, string] | null = null;
+export function setLayerWords(layer: string, copy: string) {
+  layerWords = [layer, copy];
+  if (wasm) applyLayerWords();
+}
+function applyLayerWords() {
+  if (!layerWords) return;
+  withBytes(encoder.encode(`${layerWords[0]}\n${layerWords[1]}`), (p, n) => w().nx_set_layer_words(p, n));
 }
 
 function w(): Wasm {

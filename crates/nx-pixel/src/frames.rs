@@ -354,3 +354,22 @@ mod cel_tests {
         assert_eq!(doc.cel_map(), vec![0, 0, 0, 1]);
     }
 }
+
+#[cfg(test)]
+mod name_tests {
+    use crate::{set_layer_words, Document};
+
+    #[test]
+    fn layers_are_named_in_the_ui_language() {
+        set_layer_words("Слой {}", "{} (копия)");
+        let mut doc = Document::new(2, 2).unwrap();
+        doc.add_layer().unwrap();
+        doc.duplicate_layer(1).unwrap();
+        let names: Vec<_> = doc.layers.iter().map(|l| l.name.clone()).collect();
+        assert_eq!(names, ["Слой 1", "Слой 2", "Слой 2 (копия)"]);
+        // A template without its placeholder falls back to English.
+        set_layer_words("Слой", "");
+        assert_eq!(crate::layer_name(3), "Layer 3");
+        set_layer_words("", "");
+    }
+}

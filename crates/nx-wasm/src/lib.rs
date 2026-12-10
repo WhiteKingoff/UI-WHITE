@@ -362,6 +362,18 @@ pub extern "C" fn nx_layer_set_opacity(id: i32, index: u32, opacity: u32) -> i32
 }
 
 /// # Safety
+/// Names for new layers and copies in the UI's language: `"Слой {}\n{} (копия)"`.
+///
+/// # Safety
+/// See [`input`]. The bytes must be UTF-8; invalid sequences are replaced.
+#[no_mangle]
+pub unsafe extern "C" fn nx_set_layer_words(ptr: *const u8, len: usize) -> i32 {
+    let text = String::from_utf8_lossy(input(ptr, len)).into_owned();
+    let (layer, copy) = text.split_once('\n').unwrap_or((&text, ""));
+    nx_pixel::set_layer_words(layer, copy);
+    0
+}
+
 /// See [`input`]. The bytes must be UTF-8; invalid sequences are replaced.
 #[no_mangle]
 pub unsafe extern "C" fn nx_layer_set_name(id: i32, index: u32, ptr: *const u8, len: usize) -> i32 {

@@ -166,6 +166,32 @@ struct Step {
     edit: Edit,
 }
 
+/// How new layers are named, in the UI's language: `{}` stands for the number
+/// in `layer` and for the original name in `copy`. English until the UI says otherwise.
+static LAYER_WORDS: std::sync::RwLock<(String, String)> = std::sync::RwLock::new((String::new(), String::new()));
+
+/// Sets the names given to new layers (`"Слой {}"`) and to copies (`"{} (копия)"`).
+pub fn set_layer_words(layer: &str, copy: &str) {
+    if let Ok(mut words) = LAYER_WORDS.write() {
+        *words = (layer.to_string(), copy.to_string());
+    }
+}
+
+fn fill_in(template: &str, fallback: &str, value: &str) -> String {
+    let t = if template.contains("{}") { template } else { fallback };
+    t.replacen("{}", value, 1)
+}
+
+pub(crate) fn layer_name(n: impl std::fmt::Display) -> String {
+    let words = LAYER_WORDS.read().map(|w| w.0.clone()).unwrap_or_default();
+    fill_in(&words, "Layer {}", &n.to_string())
+}
+
+pub(crate) fn copy_name(name: &str) -> String {
+    let words = LAYER_WORDS.read().map(|w| w.1.clone()).unwrap_or_default();
+    fill_in(&words, "{} copy", name)
+}
+
 #[derive(Debug)]
 pub struct Document {
     width: u32,
@@ -226,7 +252,7 @@ pub(crate) fn paste_rect(pixels: &mut [u8], width: u32, r: Rect, data: &[u8]) {
 impl Document {
     pub fn new(width: u32, height: u32) -> Result<Self, PixelError> {
         let mut doc = Self::empty(width, height)?;
-        let layer = doc.blank_layer("Layer 1".into());
+        let layer = doc.blank_layer(layer_name(1));
         doc.layers.push(layer);
         Ok(doc)
     }
@@ -412,7 +438,7 @@ impl Document {
 
     /// Adds an empty layer above the active one and selects it.
     pub fn add_layer(&mut self) -> Result<usize, PixelError> {
-        let name = format!("Layer {}", self.next_id);
+        let name = layer_name(self.next_id);
         let layer = self.blank_layer(name);
         let index = self.active + 1;
         self.insert_layer(index, layer)?;
@@ -433,7 +459,7 @@ impl Document {
         let mut copy = self.layers[index].clone();
         copy.id = self.next_id;
         self.next_id += 1;
-        copy.name = format!("{} copy", copy.name);
+        copy.name = copy_name(&copy.name);
         self.insert_layer(index + 1, copy)?;
         Ok(index + 1)
     }
