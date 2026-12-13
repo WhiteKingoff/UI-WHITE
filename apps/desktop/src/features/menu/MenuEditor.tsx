@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { useApp } from "@/app/store";
 import { IconButton, PanelTitle } from "@/features/pixel/controls";
 import { firstToOpen, PresetsButton, PresetsIconButton } from "@/features/presets/PresetButtons";
-import { DELIVERIES, type Delivery, EngineError, EXPORT_TARGET, type ExportResult, exportMenus, type ImportResult, importDeluxeMenus, loadEngine, MENU_PLUGINS, type MenuPlugin, spriteToPng } from "@/features/pixel/engine";
+import { DELIVERIES, type Delivery, EngineError, EXPORT_TARGET, type ExportResult, exportMenus, importDeluxeMenus, importGuiPack, loadEngine, MENU_PLUGINS, type MenuPlugin, spriteToPng } from "@/features/pixel/engine";
 import { draggedKind, droppedAsset, installAsset } from "@/features/library/store";
 import { ignoreEditorKey } from "@/lib/hotkeys";
 import { api, errorText, type ProjectInfo } from "@/lib/ipc";
@@ -21,14 +21,14 @@ import { cn } from "@/lib/utils";
 import { restoreMcAssets } from "@/features/assets/mc";
 import { restorePack } from "@/features/assets/pack";
 import { ExportDialog } from "./ExportDialog";
-import { ImportDialog } from "./ImportDialog";
+import { ImportDialog, type ImportSummary } from "./ImportDialog";
 import { loadSymbols } from "./symbols";
 import { FlowPanel } from "./Flow";
 import templates from "./templates.json";
 import { ItemInspector, MenuSettings } from "./Inspector";
 import { MenuCanvas } from "./MenuCanvas";
 import { PlayMode } from "./PlayMode";
-import { addState, clearSlot, type Item, itemsAt, type Menu, MENUS_DIR, moveSlot, moveState, newItem, newMenu, nextFreeSlot, normalizeMenu, parseMenu, pasteItem, plainText, serializeMenu, setRows, toggleSlot, updateItem } from "./model";
+import { addState, clearSlot, type Item, itemsAt, type Menu, MENUS_DIR, moveSlot, moveState, newItem, isInvisibleItem, isPluginItem, newMenu, pluginItemId, nextFreeSlot, normalizeMenu, parseMenu, pasteItem, plainText, serializeMenu, setRows, toggleSlot, updateItem } from "./model";
 import { ItemIcon, useHasIcon } from "@/features/assets/ItemIcon";
 import { shortId } from "@/features/assets/mc";
 
@@ -64,7 +64,9 @@ function PillButton({ label, keys, children, ...props }: React.ComponentProps<"b
 
 function RowIcon({ material }: { material: string }) {
   const id = shortId(material);
-  return useHasIcon(id) ? <ItemIcon material={id} size={20} /> : <span className="size-4 rounded-sm bg-muted-foreground/40" />;
+  const has = useHasIcon(id);
+  if (isInvisibleItem(material)) return <span className="size-4 shrink-0 rounded-sm border border-dashed border-sky-300/70" />;
+  return has && !isPluginItem(material) ? <ItemIcon material={id} size={20} /> : <span className="size-4 rounded-sm bg-muted-foreground/40" />;
 }
 
 /** Every item of the menu as a list, as layers are in a drawing program: search, pick, see where it sits. */
@@ -245,7 +247,7 @@ export function MenuEditor({ project, view = "design" }: { project: ProjectInfo;
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [background, setBackground] = useState<string | null>(null);
   const [exported, setExported] = useState<ExportResult | null>(null);
-  const [imported, setImported] = useState<ImportResult | null>(null);
+  const [imported, setImported] = useState<ImportSummary | null>(null);
   /** The play window is open over the editor. */
   const [playing, setPlaying] = useState(false);
   const importInput = useRef<HTMLInputElement>(null);
@@ -457,19 +459,49 @@ export function MenuEditor({ project, view = "design" }: { project: ProjectInfo;
     }
   };
 
-  /** Brings DeluxeMenus files into the project as new menus; nothing existing is replaced. */
+  /**
+   * Brings menus into the project as new ones; nothing existing is replaced.
+   * `.yml` files are DeluxeMenus menus; a `.zip` is a GUI pack, whose
+   * backgrounds become textures placed behind their menus.
+   */
   const importFiles = async (files: File[]) => {
     if (files.length === 0) return;
     try {
       await flush();
       await loadEngine();
-      const texts = await Promise.all(files.map(async (f) => ({ name: f.name, text: await f.text() })));
-      const result = importDeluxeMenus(texts, ids);
-      const menus = result.menus.map((raw) => normalizeMenu(raw as Partial<Menu>, raw.id));
+      const zips = files.filter((f) => f.name.toLowerCase().endsWith(".zip"));
+      const ymls = files.filter((f) => !zips.includes(f));
+      const summary: ImportSummary = { menus: [], warnings: [], failed: [], textures: [], flavours: [] };
+      const takenMenus = [...ids];
+      const takenTextures = [...textures];
+      // The copy of a pack made for the plugin this project delivers through, when it has one.
+      const prefer = delivery === "vanilla" ? null : delivery;
+      for (const zip of zips) {
+        const pack = importGuiPack(new Uint8Array(await zip.arrayBuffer()), { menus: takenMenus, textures: takenTextures, prefer });
+        for (const tex of pack.textures) {
+          await api.writeFile(project.path, `sprites/textures/${tex.name}.nxs`, tex.nxs);
+          takenTextures.push(tex.name);
+          summary.textures?.push(tex.name);
+        }
+        if (pack.menus.length > 0 && !summary.flavours?.includes(pack.flavour)) summary.flavours?.push(pack.flavour);
+        summary.menus.push(...pack.menus);
+        summary.warnings.push(...pack.warnings);
+        summary.failed.push(...pack.failed);
+        takenMenus.push(...pack.menus.map((m) => m.id));
+      }
+      if (ymls.length > 0) {
+        const texts = await Promise.all(ymls.map(async (f) => ({ name: f.name, text: await f.text() })));
+        const result = importDeluxeMenus(texts, takenMenus);
+        summary.menus.push(...result.menus);
+        summary.warnings.push(...result.warnings);
+        summary.failed.push(...result.failed);
+      }
+      const menus = summary.menus.map((raw) => normalizeMenu(raw as Partial<Menu>, raw.id));
       for (const m of menus) await api.writeFile(project.path, menuPath(m.id), serializeMenu(m));
+      await listTextures();
       await refresh();
       if (menus.length > 0) adopt(menus[0]);
-      setImported(result);
+      setImported(summary);
     } catch (e) {
       fail(e);
     }
@@ -659,7 +691,7 @@ export function MenuEditor({ project, view = "design" }: { project: ProjectInfo;
     setSelected(at);
     setStateId(null);
   };
-  const itemLabel = (i: Item) => plainText(i.name) || shortId(i.material);
+  const itemLabel = (i: Item) => plainText(i.name) || (isPluginItem(i.material) ? pluginItemId(i.material) : shortId(i.material));
 
   return (
     <div className={cn("grid h-full min-h-0", flow ? "grid-cols-[13rem_minmax(0,1fr)]" : "grid-cols-[13rem_minmax(0,1fr)_19rem]")}>
@@ -959,7 +991,7 @@ export function MenuEditor({ project, view = "design" }: { project: ProjectInfo;
       <input
         ref={importInput}
         type="file"
-        accept=".yml,.yaml"
+        accept=".yml,.yaml,.zip"
         multiple
         hidden
         onChange={(e) => {

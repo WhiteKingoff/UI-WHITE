@@ -49,6 +49,9 @@ fn material(item: &Item) -> String {
         let prefix = if hex { "texture" } else if head.len() > 40 { "basehead" } else { "head" };
         return format!("{prefix}-{head}");
     }
+    if let Some(custom) = crate::plugin_item(&item.material) {
+        return custom;
+    }
     item.material.strip_prefix("minecraft:").unwrap_or(&item.material).to_ascii_uppercase()
 }
 

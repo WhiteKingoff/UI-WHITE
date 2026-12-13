@@ -736,6 +736,68 @@ pub unsafe extern "C" fn nx_import_deluxemenus(ptr: *const u8, len: usize) -> i3
     0
 }
 
+#[derive(serde::Deserialize)]
+struct GuiPackInput {
+    /// Menu ids and texture names already in the project.
+    #[serde(default)]
+    menus: Vec<String>,
+    #[serde(default)]
+    textures: Vec<String>,
+    /// The pack plugin the project delivers through, whose copy of the menus is taken.
+    #[serde(default)]
+    prefer: Option<String>,
+}
+
+#[derive(serde::Serialize)]
+struct GuiPackTexture {
+    name: String,
+    width: u32,
+    height: u32,
+    /// Length of its sprite file in the blob, which holds them one after another.
+    size: usize,
+}
+
+#[derive(serde::Serialize)]
+struct GuiPackOutput {
+    menus: Vec<nx_ir::Menu>,
+    warnings: Vec<nx_ir::Warning>,
+    failed: Vec<(String, String)>,
+    textures: Vec<GuiPackTexture>,
+    flavour: String,
+}
+
+/// Reads a GUI pack (a zip): its menus as JSON in the result, its backgrounds
+/// as sprite files in the blob.
+///
+/// # Safety
+/// Both pointers must be valid for their lengths.
+#[no_mangle]
+pub unsafe extern "C" fn nx_import_guipack(zip: *const u8, zip_len: usize, opts: *const u8, opts_len: usize) -> i32 {
+    let Ok(options) = serde_json::from_slice::<GuiPackInput>(input(opts, opts_len)) else {
+        return ERR_BAD_JSON;
+    };
+    match nx_import::guipack::import(input(zip, zip_len), &options.menus, &options.textures, options.prefer.as_deref()) {
+        Ok(got) => {
+            let out = GuiPackOutput {
+                textures: got.textures.iter().map(|t| GuiPackTexture { name: t.name.clone(), width: t.width, height: t.height, size: t.nxs.len() }).collect(),
+                menus: got.menus,
+                warnings: got.warnings,
+                failed: got.failed,
+                flavour: got.flavour,
+            };
+            STATE.with(|s| {
+                let s = &mut *s.borrow_mut();
+                s.result = serde_json::to_vec(&out).unwrap_or_default();
+                s.blob = got.textures.into_iter().flat_map(|t| t.nxs).collect();
+            });
+            0
+        }
+        Err(_) => ERR_NOT_A_PACK_ZIP,
+    }
+}
+
+const ERR_NOT_A_PACK_ZIP: i32 = 140;
+
 // ---- asset library ---------------------------------------------------------------
 
 const ERR_PACK_FORMAT: i32 = 120;

@@ -72,6 +72,9 @@ fn material(item: &Item) -> String {
         };
         return format!("[head] {value}");
     }
+    if let Some(custom) = crate::plugin_item(&item.material) {
+        return custom;
+    }
     item.material.strip_prefix("minecraft:").unwrap_or(&item.material).to_ascii_uppercase()
 }
 

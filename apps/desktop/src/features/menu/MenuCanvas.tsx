@@ -5,7 +5,7 @@ import { shortId } from "@/features/assets/mc";
 import { stripGlyphs, useTitleArt } from "@/features/assets/pack";
 import { cn } from "@/lib/utils";
 import { McText } from "./mctext";
-import { type Click, COLUMNS, type Item, itemsAt, type Menu } from "./model";
+import { type Click, COLUMNS, isInvisibleItem, isPluginItem, type Item, itemsAt, type Menu, pluginItemId } from "./model";
 import { clickOf } from "./simulate";
 
 /** CSS pixels per GUI pixel. The vanilla container is 176 GUI pixels wide. */
@@ -33,9 +33,13 @@ function Amount({ amount }: { amount: number }) {
  * The game's icon when Minecraft's assets are loaded; otherwise a tile coloured
  * by material with its initials.
  */
-function ItemTile({ item }: { item: Item }) {
-  const id = shortId(item.material);
-  const hasIcon = useHasIcon(id);
+function ItemTile({ item, play }: { item: Item; play?: boolean }) {
+  const id = isPluginItem(item.material) ? pluginItemId(item.material) : shortId(item.material);
+  const hasIcon = useHasIcon(id) && !isPluginItem(item.material);
+  // An invisible button shows the background under it; the editor marks where it is.
+  if (isInvisibleItem(item.material)) {
+    return play ? null : <span className="absolute inset-0 border border-dashed border-sky-300/70 bg-sky-300/10" />;
+  }
   if (hasIcon) {
     return (
       <span className="absolute inset-0">
@@ -228,7 +232,7 @@ export function MenuCanvas({
           >
             {item && (
               <span className="pointer-events-none absolute" style={{ inset: px(1) }}>
-                <ItemTile item={item} />
+                <ItemTile item={item} play={!!play} />
               </span>
             )}
             {/* An empty slot says it can take an item: a "+" on hover, and on the selected one. */}

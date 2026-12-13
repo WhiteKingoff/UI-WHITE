@@ -121,6 +121,27 @@ export function nextFreeSlot(menu: Menu, from: number): number | null {
   return null;
 }
 
+const PLUGIN_ITEM = /^(nexo|oraxen|itemsadder|craftengine)[-:]/;
+
+/** A pack plugin's own item (`nexo-id`, `itemsadder-ns:id`…): the server draws it, the editor cannot. */
+export const isPluginItem = (material: string) => PLUGIN_ITEM.test(material.trim().toLowerCase());
+
+/** The id without the plugin and namespace: `itemsadder-items:invisible` → `invisible`. */
+export const pluginItemId = (material: string) => material.trim().toLowerCase().replace(PLUGIN_ITEM, "").replace(/^.*:/, "");
+
+/**
+ * A button with no picture of its own, laid over a drawn background: GUI packs
+ * put an invisible item over every button they paint.
+ */
+export const isInvisibleItem = (material: string) => {
+  const m = material.trim().toLowerCase().replace(/^minecraft:/, "");
+  return m === "air" || (isPluginItem(m) && /invisible|transparent|blank|empty|(^|_)air($|_)/.test(pluginItemId(m)));
+};
+
+/** A vanilla id, or a pack plugin's item. */
+export const isValidMaterial = (material: string) =>
+  isPluginItem(material) ? /^[a-z0-9_]+[-:][a-z0-9_\-:./]+$/.test(material) : /^(minecraft:)?[a-z0-9_]+$/.test(material);
+
 /** Colour codes taken out, for showing a name as plain text. */
 export const plainText = (text: string) => text.replace(/[&§](#[0-9a-fA-F]{6}|[0-9a-fk-orA-FK-OR])/g, "").replace(/<[^>]+>/g, "").trim();
 

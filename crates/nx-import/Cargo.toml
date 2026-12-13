@@ -9,3 +9,6 @@ license.workspace = true
 nx-ir = { path = "../nx-ir" }
 serde.workspace = true
 yaml-rust2 = { version = "0.10", default-features = false }
+nx-pixel = { path = "../nx-pixel" }
+miniz_oxide = "0.9"
+serde_json.workspace = true

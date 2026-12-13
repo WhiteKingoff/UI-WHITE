@@ -258,9 +258,13 @@ pub fn is_valid_id(id: &str) -> bool {
         && id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-')
 }
 
-fn is_valid_material(m: &str) -> bool {
-    let path = m.strip_prefix("minecraft:").unwrap_or(m);
-    !path.is_empty() && path.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+/// A vanilla id, or a pack plugin's item (`nexo-id`, `oraxen:id`, `itemsadder-ns:id`, `craftengine-ns:id`).
+pub fn is_valid_material(m: &str) -> bool {
+    let id = |s: &str, extra: &[u8]| !s.is_empty() && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || extra.contains(&b));
+    if let Some(custom) = ["nexo", "oraxen", "itemsadder", "craftengine"].iter().find_map(|p| m.strip_prefix(p).and_then(|r| r.strip_prefix('-').or_else(|| r.strip_prefix(':')))) {
+        return id(custom, b"-:./");
+    }
+    id(m.strip_prefix("minecraft:").unwrap_or(m), b"")
 }
 
 /// Checks that hold for every target plugin.

@@ -122,19 +122,19 @@ pub fn import(name: &str, text: &str, taken: &[String]) -> Result<Imported, Stri
     Ok(Imported { menu, warnings: out.warnings })
 }
 
-struct Out {
-    menu: String,
-    warnings: Vec<Warning>,
+pub(crate) struct Out {
+    pub(crate) menu: String,
+    pub(crate) warnings: Vec<Warning>,
 }
 
 impl Out {
-    fn warn(&mut self, code: &'static str, item: Option<&str>, detail: String) {
+    pub(crate) fn warn(&mut self, code: &'static str, item: Option<&str>, detail: String) {
         self.warnings.push(Warning { code, menu: self.menu.clone(), item: item.map(str::to_string), detail });
     }
 }
 
 /// The file name as a menu id (`[a-z0-9_-]`), not clashing with `taken`.
-fn unique_id(name: &str, taken: &[String]) -> String {
+pub(crate) fn unique_id(name: &str, taken: &[String]) -> String {
     let stem = name.rsplit(['/', '\\']).next().unwrap_or(name);
     let stem = stem.strip_suffix(".yml").or_else(|| stem.strip_suffix(".yaml")).unwrap_or(stem);
     let mut id: String = stem
@@ -153,7 +153,7 @@ fn unique_id(name: &str, taken: &[String]) -> String {
     (2..).map(|n| format!("{id}_{n}")).find(|c| !taken.contains(c)).unwrap()
 }
 
-fn scalar(node: &Yaml) -> Option<String> {
+pub(crate) fn scalar(node: &Yaml) -> Option<String> {
     match node {
         Yaml::String(s) | Yaml::Real(s) => Some(s.clone()),
         Yaml::Integer(n) => Some(n.to_string()),
@@ -163,19 +163,19 @@ fn scalar(node: &Yaml) -> Option<String> {
 }
 
 /// A scalar, or the lines of a list joined (some menus split long titles).
-fn text_of(node: &Yaml) -> Option<String> {
+pub(crate) fn text_of(node: &Yaml) -> Option<String> {
     scalar(node).or_else(|| node.as_vec().map(|v| v.iter().filter_map(scalar).collect::<Vec<_>>().join("")))
 }
 
 /// A list of scalars, or a single scalar as a list of one.
-fn strings(node: &Yaml) -> Vec<String> {
+pub(crate) fn strings(node: &Yaml) -> Vec<String> {
     match node {
         Yaml::Array(v) => v.iter().filter_map(scalar).collect(),
         other => scalar(other).into_iter().collect(),
     }
 }
 
-fn number(node: &Yaml) -> Option<i64> {
+pub(crate) fn number(node: &Yaml) -> Option<i64> {
     match node {
         Yaml::Integer(n) => Some(*n),
         Yaml::Real(s) | Yaml::String(s) => s.trim().parse::<f64>().ok().map(|f| f as i64),
@@ -227,7 +227,7 @@ fn strip_title_art(title: &str) -> (String, bool) {
 }
 
 /// True when the text shows nothing: only spaces and `&x`, `§x`, `&#RRGGBB` codes.
-fn only_colour_codes(text: &str) -> bool {
+pub(crate) fn only_colour_codes(text: &str) -> bool {
     let mut chars = text.chars().peekable();
     while let Some(c) = chars.next() {
         match c {
@@ -249,7 +249,7 @@ fn only_colour_codes(text: &str) -> bool {
 }
 
 /// `PAPER` → `minecraft:paper`; heads keep their source in `Item::head`.
-fn material(raw: &str, item: &mut Item, out: &mut Out) {
+pub(crate) fn material(raw: &str, item: &mut Item, out: &mut Out) {
     let raw = raw.trim();
     let lower = raw.to_ascii_lowercase();
     for prefix in ["head-", "basehead-", "texture-"] {
@@ -263,6 +263,10 @@ fn material(raw: &str, item: &mut Item, out: &mut Out) {
     let plain = !path.is_empty() && path.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
     if plain {
         item.material = format!("minecraft:{path}");
+    } else if is_plugin_item(&lower) {
+        // A custom item of a pack plugin (often an invisible one over a drawn button):
+        // kept as written, so the export gives the plugin the same id back.
+        item.material = lower;
     } else {
         // hdb-, itemsadder-, nexo-, placeholder-, main_hand and the like resolve on the server only.
         out.warn("importMaterial", Some(&item.id), raw.to_string());
@@ -270,8 +274,18 @@ fn material(raw: &str, item: &mut Item, out: &mut Out) {
     }
 }
 
+/// `nexo-id`, `nexo:id`, `oraxen-id`, `itemsadder-ns:id`, `craftengine-ns:id`.
+pub fn is_plugin_item(material: &str) -> bool {
+    let m = material.trim().to_ascii_lowercase();
+    ["nexo", "oraxen", "itemsadder", "craftengine"].iter().any(|p| {
+        m.strip_prefix(p)
+            .and_then(|rest| rest.strip_prefix('-').or_else(|| rest.strip_prefix(':')))
+            .is_some_and(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_-:./".contains(&b)))
+    })
+}
+
 /// `slot: 4`, `slots: [0, 8]` and ranges such as `'0-8'`.
-fn slots(node: &Yaml) -> Vec<u16> {
+pub(crate) fn slots(node: &Yaml) -> Vec<u16> {
     let mut out = Vec::new();
     let mut add = |s: &str| {
         let s = s.trim();

@@ -20,6 +20,7 @@ import {
   CONDITION_KINDS,
   type Condition,
   type ConditionKind,
+  isValidMaterial,
   type Item,
   type Menu,
   newCondition,
@@ -294,7 +295,7 @@ export function ItemInspector({
               list="nx-materials"
               spellCheck={false}
               value={item.material}
-              aria-invalid={!/^(minecraft:)?[a-z0-9_]+$/.test(item.material)}
+              aria-invalid={!isValidMaterial(item.material)}
               onChange={(e) => onChange({ material: e.target.value.trim().toLowerCase() })}
             />
             </div>

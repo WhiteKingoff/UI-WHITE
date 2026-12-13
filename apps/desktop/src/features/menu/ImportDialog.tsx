@@ -1,4 +1,4 @@
-import { FileX, LayoutGrid } from "lucide-react";
+import { FileX, Image, LayoutGrid } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -6,7 +6,10 @@ import type { ImportResult } from "@/features/pixel/engine";
 import { WarningList } from "./warnings";
 
 /** What an import brought in, what it had to leave out, and which files were not menus. */
-export function ImportDialog({ result, onOpen, onClose }: { result: ImportResult | null; onOpen(id: string): void; onClose(): void }) {
+/** A GUI pack also brings backgrounds, and says whose copy of its menus was taken. */
+export type ImportSummary = ImportResult & { textures?: string[]; flavours?: string[] };
+
+export function ImportDialog({ result, onOpen, onClose }: { result: ImportSummary | null; onOpen(id: string): void; onClose(): void }) {
   const { t } = useTranslation();
   return (
     <Dialog open={result !== null} onOpenChange={(open) => !open && onClose()}>
@@ -34,6 +37,24 @@ export function ImportDialog({ result, onOpen, onClose }: { result: ImportResult
                 ))}
               </ul>
             )}
+            {result.textures && result.textures.length > 0 && (
+              <div className="grid gap-1.5">
+                <p className="text-xs text-muted-foreground">{t("menu.import.textures", { count: result.textures.length })}</p>
+                <ul className="flex max-h-24 flex-wrap gap-1.5 overflow-y-auto">
+                  {result.textures.map((name) => (
+                    <li key={name} className="flex h-7 items-center gap-1.5 rounded-md border px-2 font-mono text-xs">
+                      <Image className="size-3.5 text-muted-foreground" />
+                      {name}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {result.flavours?.map((f) => (
+              <p key={f} className="text-xs text-muted-foreground">
+                {t("menu.import.flavour", { name: t(`menu.import.flavours.${f}`, { defaultValue: f }) })}
+              </p>
+            ))}
             {result.failed.length > 0 && (
               <ul className="rounded-md border border-destructive/40 bg-destructive/10 p-2 text-xs">
                 {result.failed.map(([name, reason]) => (

@@ -74,6 +74,7 @@ interface Wasm {
   nx_layer_import_png(id: number, namePtr: number, nameLen: number, ptr: number, len: number, x: number, y: number): number;
   nx_export(target: number, ptr: number, len: number): number;
   nx_import_deluxemenus(ptr: number, len: number): number;
+  nx_import_guipack(zip: number, zipLen: number, opts: number, optsLen: number): number;
   nx_library_build(ptr: number, len: number): number;
   nx_library_info(ptr: number, len: number): number;
   nx_library_install(ptr: number, len: number): number;
@@ -144,6 +145,7 @@ const ERROR_KEYS: Record<number, string> = {
   130: "configNotAMap",
   131: "configNotEditable",
   132: "configBadValue",
+  140: "guiPackZip",
 };
 
 /** `key` maps to an i18n message under `pixel.errors`. */
@@ -536,6 +538,27 @@ export interface ImportResult {
 export function importDeluxeMenus(files: { name: string; text: string }[], taken: string[]): ImportResult {
   check(withBytes(encoder.encode(JSON.stringify({ files, taken })), (p, n) => w().nx_import_deluxemenus(p, n)));
   return JSON.parse(decoder.decode(takeResult())) as ImportResult;
+}
+
+/** A GUI pack read from a zip: menus, and their backgrounds as sprite files. */
+export interface GuiPackResult extends ImportResult {
+  textures: { name: string; width: number; height: number; nxs: Uint8Array }[];
+  /** Whose copy of the menus was taken: nexo, itemsadder, oraxen, craftengine or plain. */
+  flavour: string;
+}
+
+/** Reads a GUI pack as sold for servers (crates/nx-import/src/guipack.rs). */
+export function importGuiPack(zip: Uint8Array, options: { menus: string[]; textures: string[]; prefer: string | null }): GuiPackResult {
+  withBytes(zip, (zp, zn) => check(withBytes(encoder.encode(JSON.stringify(options)), (op, on) => w().nx_import_guipack(zp, zn, op, on))));
+  const raw = JSON.parse(decoder.decode(takeResult())) as Omit<GuiPackResult, "textures"> & { textures: { name: string; width: number; height: number; size: number }[] };
+  const all = blob();
+  let at = 0;
+  const textures = raw.textures.map(({ size, ...t }) => {
+    const nxs = all.slice(at, at + size);
+    at += size;
+    return { ...t, nxs };
+  });
+  return { ...raw, textures };
 }
 
 /** What an asset pack can hold (crates/nx-library). */

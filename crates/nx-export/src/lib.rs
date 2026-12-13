@@ -46,12 +46,23 @@ pub enum Target {
     CommandPanels,
 }
 
-/// Builds the background glyphs, then the menu plugin's files that reference them.
+/// A pack plugin's own item (`nexo-id`, `oraxen:id`, `itemsadder-ns:id`, `craftengine-ns:id`),
+/// written the way menu plugins expect it: the plugin, a dash, then the id.
+pub(crate) fn plugin_item(material: &str) -> Option<String> {
+    let m = material.trim().to_ascii_lowercase();
+    ["nexo", "oraxen", "itemsadder", "craftengine"].iter().find_map(|p| {
+        let id = m.strip_prefix(p)?;
+        let id = id.strip_prefix('-').or_else(|| id.strip_prefix(':'))?;
+        (!id.is_empty()).then(|| format!("{p}-{id}"))
+    })
+}
+
 /// Whether a material is the player head, the only item a head value applies to.
 pub(crate) fn is_player_head(material: &str) -> bool {
     material.trim().strip_prefix("minecraft:").unwrap_or(material.trim()) == "player_head"
 }
 
+/// Builds the background glyphs, then the menu plugin's files that reference them.
 pub fn export(target: Target, delivery: Delivery, settings: &PackSettings, menus: &[Menu], textures: &[Texture], symbols: &[Symbol]) -> Export {
     let pack = nx_pack::build(delivery, settings, menus, textures, symbols);
     let mut out = match target {
@@ -73,6 +84,14 @@ pub fn export(target: Target, delivery: Delivery, settings: &PackSettings, menus
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn plugin_items_keep_their_id() {
+        assert_eq!(plugin_item("nexo-invisible_item").as_deref(), Some("nexo-invisible_item"));
+        assert_eq!(plugin_item("nexo:dark_back").as_deref(), Some("nexo-dark_back"));
+        assert_eq!(plugin_item("itemsadder-items:invisible").as_deref(), Some("itemsadder-items:invisible"));
+        assert_eq!(plugin_item("minecraft:stone"), None);
+    }
 
     #[test]
     fn background_title_reaches_the_plugin_file() {
